@@ -41,58 +41,39 @@ public class UmaViewerDownload : MonoBehaviour
         }
     }
 
-    public static void ApplyCdnMode()
+public static void ApplyCdnMode()
+{
+    if (IsCnCdn)
     {
-        if (IsCnCdn)
-        {
-            if (Config.Instance.WorkMode == WorkMode.Standalone)
-            {
-                const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/";
-                MANIFEST_ROOT_URL = resourceServer + "resources/Manifest";
-                GENERIC_BASE_URL = resourceServer + "resources/Generic";
+        const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/";
+        MANIFEST_ROOT_URL = resourceServer + "resources/Manifest";
+        GENERIC_BASE_URL = resourceServer + "resources/Generic";
 #if UNITY_ANDROID
-                ASSET_BASE_URL = resourceServer + "resources/Android/assetbundles/";
+        ASSET_BASE_URL = resourceServer + "resources/Android/assetbundles/";
 #else
-                ASSET_BASE_URL = resourceServer + "resources/Windows/assetbundles/";
+        ASSET_BASE_URL = resourceServer + "resources/Windows/assetbundles/";
 #endif
-                return;
-            }
+    }
+    else
+    {
+        MANIFEST_ROOT_URL =
+            "https://prd-storage-app-umamusume.akamaized.net/dl/resources/Manifest";
 
-            MANIFEST_ROOT_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
-
-            GENERIC_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
-
-#if UNITY_ANDROID
-            // Android 的 bundle 与 Windows 内容不同（hash 也不同），单独一套目录
-            ASSET_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/android/dat/";
-#else
-            ASSET_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
-#endif
-        }
-        else
-        {
-            MANIFEST_ROOT_URL =
-                "https://prd-storage-app-umamusume.akamaized.net/dl/resources/Manifest";
-
-            GENERIC_BASE_URL =
-                "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Generic";
+        GENERIC_BASE_URL =
+            "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Generic";
 
 #if UNITY_IOS || UNITY_IPHONE || UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
-            ASSET_BASE_URL =
-                "https://prd-storage-game-umamusume.akamaized.net/dl/resources/iOS/assetbundles/";
+        ASSET_BASE_URL =
+            "https://prd-storage-game-umamusume.akamaized.net/dl/resources/iOS/assetbundles/";
 #elif UNITY_ANDROID
-            ASSET_BASE_URL =
-                "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Android/assetbundles/";
+        ASSET_BASE_URL =
+            "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Android/assetbundles/";
 #else
-            ASSET_BASE_URL =
-                "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Windows/assetbundles/";
+        ASSET_BASE_URL =
+            "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Windows/assetbundles/";
 #endif
-        }
     }
+}
 
 #if UNITY_ANDROID || UNITY_IOS || UNITY_IPHONE
     private const int maxConcurrentDownloads = 6;
