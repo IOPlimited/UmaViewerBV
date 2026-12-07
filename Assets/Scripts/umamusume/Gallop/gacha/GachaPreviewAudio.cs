@@ -449,9 +449,9 @@ internal sealed class GachaPreviewAudio : IDisposable
         return clip;
     }
 
-    private Stream OpenBank(UmaDatabaseEntry entry) => File.OpenRead(entry.FilePath);
+    private static Stream OpenBank(UmaDatabaseEntry entry) => File.OpenRead(entry.FilePath);
 
-    private AudioClip Decode(string path, string cue, Action<AudioClip> saveIntro = null)
+    internal static AudioClip Decode(string path, string cue, Action<AudioClip> saveIntro = null)
     {
         var index = UmaViewerMain.Instance.AbList;
         if (!index.TryGetValue(path + ".acb", out var acbEntry))
