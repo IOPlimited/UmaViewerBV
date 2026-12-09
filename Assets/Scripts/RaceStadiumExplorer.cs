@@ -153,10 +153,17 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 	private Dropdown _trackDropdown;
+	private RaceChoiceGrid _trackGrid;
+	private RaceChoiceGrid _seasonGrid;
+	private RaceChoiceGrid _timeGrid;
+	private RaceChoiceGrid _weatherGrid;
+	private RectTransform _trackRow;
+	private RectTransform _seasonRow;
+	private RectTransform _timeRow;
+	private RectTransform _weatherRow;
 
 
 
-	private Dropdown _seasonDropdown;
 
 
 
@@ -164,7 +171,6 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
-	private Dropdown _timeDropdown;
 
 
 
@@ -184,11 +190,14 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
-	private Dropdown _characterDropdown;
 
 
 
 	private Dropdown _costumeDropdown;
+	private RectTransform _characterButtonRow;
+	private Text _characterLabel;
+	private RaceCharacterPicker _characterPicker;
+	private int _characterIndex;
 
 
 
@@ -547,32 +556,19 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 	private static string TrackName(int id)
-
 	{
-
 		string text = ((Config.Instance.Language == Language.Cn) ? LocalizeTables.GetTrackName(id) : null);
-
 		if (string.IsNullOrEmpty(text))
-
 		{
-
 			text = UmaDatabaseController.Instance.ReadTrackName(id);
-
 		}
 
+		// Names only, so the grid cells stay narrow. The one track with no
+		// localised entry keeps its id, which is the only thing identifying it.
 		if (!string.IsNullOrEmpty(text))
-
-		{
-
-			return $"{text} ({id})";
-
-		}
-
+			return text;
 		return $"赛场 {id}";
-
 	}
-
-
 
 	private static int Parse(string value)
 
@@ -776,25 +772,31 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		content.anchoredPosition = Vector2.zero;
 
-		int row = 0;
+		// Vertical cursor in layout units. Grids occupy several rows, so each block
+		// advances the cursor by its real height instead of a fixed stride.
+		float cursor = 0f;
 
-		_trackDropdown = Choice("赛场");
+		// All four environment pickers use the same grid form so the panel reads
+				// consistently; the option counts are passed in for correct row heights.
+				var trackLabels = _variants.Select((RaceVariant x) => x.Track).Distinct().Select(TrackName).ToList();
+				var seasonLabels = new List<string> { "自动", "春", "夏", "秋", "冬", "樱" };
+				var weatherLabels = new List<string> { "自动", "晴", "阴", "雨", "雪" };
+				var timeLabels = new List<string> { "自动", "早晨", "白天", "傍晚", "夜晚" };
 
-		_seasonDropdown = Choice("季节");
-
-		_weatherDropdown = Choice("天气");
-
-		_timeDropdown = Choice("时间");
+				_trackRow = GridRow("赛场", 4, trackLabels.Count, out _trackGrid);
+				_seasonRow = GridRow("季节", 6, seasonLabels.Count, out _seasonGrid);
+				_weatherRow = GridRow("天气", 5, weatherLabels.Count, out _weatherGrid);
+				_timeRow = GridRow("时间", 5, timeLabels.Count, out _timeGrid);
 
 		_eventDropdown = Choice("赛场事件");
 
 		goalDropdown = Choice("终点标");
 
-		_characterDropdown = Choice("角色");
+		_characterButtonRow = ActorRow("角色");
 
 		_costumeDropdown = Choice("服装");
 
-		content.sizeDelta = new Vector2(0f, row * 68);
+		content.sizeDelta = new Vector2(0f, cursor + 24f);
 
 		_status = UnityEngine.Object.Instantiate(window.SelectedInfo, rectTransform);
 
@@ -820,39 +822,124 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		_status.raycastTarget = false;
 
-		SetOptions(_trackDropdown, _variants.Select((RaceVariant x) => x.Track).Distinct().Select(TrackName)
+		_trackGrid.SetOptions(trackLabels);
+				_seasonGrid.SetOptions(seasonLabels);
+				_weatherGrid.SetOptions(weatherLabels);
+				_timeGrid.SetOptions(timeLabels);
 
-			.ToList());
+				RefreshGoals(0);
 
-		SetOptions(_seasonDropdown, new List<string> { "自动", "春", "夏", "秋", "冬", "樱花" });
+				_trackGrid.Changed += _ => { RefreshGoals(_); RefreshEvents(_); };
+				RefreshEvents(0);
+				_seasonGrid.Changed += _ => RefreshEvents(_);
+				_weatherGrid.Changed += _ => RefreshEvents(_);
+				_timeGrid.Changed += _ => RefreshEvents(_);
 
-		SetOptions(_weatherDropdown, new List<string> { "自动", "晴", "阴", "雨", "雪" });
-
-		SetOptions(_timeDropdown, new List<string> { "自动", "早晨", "白天", "傍晚", "夜晚" });
-
-		RefreshGoals(0);
-
-		_trackDropdown.onValueChanged.AddListener(RefreshGoals);
-
-		RefreshEvents(0);
-
-		_trackDropdown.onValueChanged.AddListener(RefreshEvents);
-
-		_seasonDropdown.onValueChanged.AddListener(RefreshEvents);
-
-		_weatherDropdown.onValueChanged.AddListener(RefreshEvents);
-
-		_timeDropdown.onValueChanged.AddListener(RefreshEvents);
-
-		SetOptions(_characterDropdown, (from x in UmaViewerMain.Instance.Characters
-
-			where x != null && !x.IsMob
-
-			select x.GetName()).ToList());
+		RefreshCharacterLabel();
 
 		RefreshCostumes(0);
 
-		_characterDropdown.onValueChanged.AddListener(RefreshCostumes);
+
+		// A labelled block that holds a grid of exclusive buttons. Height grows with
+		// the option count so the venue list (17 entries, 4 per row) keeps its
+		// rows inside the scroll content instead of overlapping the next field.
+
+		RectTransform GridRow(string label, int columns, int optionCount, out RaceChoiceGrid grid)
+		{
+			float height = GridHeight(optionCount, columns);
+			var holder = new GameObject(label + "Row", typeof(RectTransform)).GetComponent<RectTransform>();
+			holder.SetParent(content, worldPositionStays: false);
+			holder.anchorMin = new Vector2(0f, 1f);
+			holder.anchorMax = new Vector2(1f, 1f);
+			holder.pivot = new Vector2(0.5f, 1f);
+			holder.sizeDelta = new Vector2(-32f, height);
+			holder.anchoredPosition = new Vector2(0f, -cursor);
+			cursor += height;
+
+			var caption = UnityEngine.Object.Instantiate(window.SelectedInfo, holder);
+			caption.gameObject.SetActive(value: true);
+			caption.text = label;
+			caption.font = UiFont.Get();
+			caption.fontSize = 22;
+			caption.alignment = TextAnchor.MiddleLeft;
+			Stretch(caption.rectTransform, 8f, 0f, 0f, 0f);
+			caption.rectTransform.anchorMax = new Vector2(0.3f, 1f);
+
+			var gridObject = new GameObject(label + "Grid", typeof(RectTransform));
+			var gridRect = (RectTransform)gridObject.transform;
+			gridRect.SetParent(holder, false);
+			// The cells start where the caption ends: the caption occupies the left
+						// 30%, so anchoring at 0 made the whole grid slide under it and read as
+						// left-aligned. Small right margin keeps the block clear of the scrollbar.
+						gridRect.anchorMin = new Vector2(0.3f, 0f);
+						gridRect.anchorMax = Vector2.one;
+						gridRect.offsetMin = new Vector2(0f, 6f);
+						gridRect.offsetMax = new Vector2(-14f, -34f);
+
+						grid = gridObject.AddComponent<RaceChoiceGrid>();
+						grid.Configure(columns, 40f, UiFont.Get(), 15);
+						gridObject.SetActive(value: true);
+						return holder;
+		}
+
+		// The character is picked from a panel that slides in from the left, the way
+		// the gacha and Live screens present their cast, rather than scrolling a
+		// dropdown. The row only shows the current pick.
+		RectTransform ActorRow(string label)
+		{
+			var holder = new GameObject(label + "Row", typeof(RectTransform)).GetComponent<RectTransform>();
+			holder.SetParent(content, worldPositionStays: false);
+			holder.anchorMin = new Vector2(0f, 1f);
+			holder.anchorMax = new Vector2(1f, 1f);
+			holder.pivot = new Vector2(0.5f, 1f);
+			holder.sizeDelta = new Vector2(-32f, 68f);
+			holder.anchoredPosition = new Vector2(0f, -cursor);
+			cursor += 68f;
+
+			var caption = UnityEngine.Object.Instantiate(window.SelectedInfo, holder);
+			caption.gameObject.SetActive(value: true);
+			caption.text = label;
+			caption.font = UiFont.Get();
+			caption.fontSize = 22;
+			caption.alignment = TextAnchor.MiddleLeft;
+			Stretch(caption.rectTransform, 8f, 0f, 0f, 0f);
+			caption.rectTransform.anchorMax = new Vector2(0.3f, 1f);
+
+			var buttonObject = new GameObject("Picker", typeof(RectTransform), typeof(Image), typeof(Button));
+			var buttonRect = (RectTransform)buttonObject.transform;
+			buttonRect.SetParent(holder, false);
+			buttonRect.anchorMin = new Vector2(0.3f, 0f);
+			buttonRect.anchorMax = new Vector2(1f, 1f);
+			buttonRect.offsetMin = new Vector2(0f, 10f);
+			buttonRect.offsetMax = new Vector2(-14f, -10f);
+
+			var background = buttonObject.GetComponent<Image>();
+			background.color = new Color(1f, 1f, 1f, 0.92f);
+			var button = buttonObject.GetComponent<Button>();
+			button.targetGraphic = background;
+			button.onClick.AddListener(() =>
+			{
+				if (_characterPicker == null) BuildCharacterPicker();
+				_characterPicker.Toggle();
+			});
+
+			var current = new GameObject("Current", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+			current.transform.SetParent(buttonObject.transform, false);
+			current.font = UiFont.Get();
+			current.fontSize = 18;
+			current.color = new Color(0.16f, 0.16f, 0.16f, 1f);
+			current.alignment = TextAnchor.MiddleCenter;
+			current.raycastTarget = false;
+			var currentRect = (RectTransform)current.transform;
+			currentRect.anchorMin = Vector2.zero;
+			currentRect.anchorMax = Vector2.one;
+			currentRect.offsetMin = new Vector2(8f, 0f);
+			currentRect.offsetMax = new Vector2(-8f, 0f);
+			_characterLabel = current;
+			RefreshCharacterLabel();
+
+			return holder;
+		}
 
 		Dropdown Choice(string label)
 
@@ -870,7 +957,8 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 			component4.sizeDelta = new Vector2(-32f, 68f);
 
-			component4.anchoredPosition = new Vector2(0f, -(row++) * 68);
+			component4.anchoredPosition = new Vector2(0f, -cursor);
+			cursor += 68f;
 
 			Text text = UnityEngine.Object.Instantiate(window.SelectedInfo, component4);
 
@@ -929,6 +1017,46 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 	}
 
 
+
+	/// <summary>
+		/// Builds the roster dialog from the project's own character row widget
+		/// (LiveSelectPrefab / LiveCharacterSelect), so picking a character behaves the
+		/// same as on the Live and gacha screens instead of a bespoke list.
+		/// </summary>
+		private void BuildCharacterPicker()
+		{
+			_characterPicker = _panel.AddComponent<RaceCharacterPicker>();
+			_characterPicker.Build((RectTransform)_panel.transform, UmaViewerUI.Instance.LiveSelectPrefab, chosen =>
+			{
+				var chars = UmaViewerMain.Instance.Characters.Where(x => x != null && !x.IsMob).OrderBy(x => x.Id).ToList();
+				_characterIndex = Mathf.Max(0, chars.IndexOf(chosen));
+				RefreshCharacterLabel();
+				RefreshCostumes(_characterIndex);
+			});
+		}
+
+		private void RefreshCharacterLabel()
+		{
+			if (!_characterLabel) return;
+			var chars = UmaViewerMain.Instance.Characters.Where(x => x != null && !x.IsMob).OrderBy(x => x.Id).ToList();
+			if (chars.Count == 0)
+			{
+				_characterLabel.text = "无可用角色";
+				return;
+			}
+			_characterIndex = Mathf.Clamp(_characterIndex, 0, chars.Count - 1);
+			_characterLabel.text = $"{chars[_characterIndex].Id} {chars[_characterIndex].GetName()}";
+		}
+
+		/// <summary>
+		/// Height a grid needs for a given option count: a caption strip plus one
+		/// 44px row per <paramref name="columns"/> options, with the 8px gaps.
+		/// </summary>
+	private static float GridHeight(int optionCount, int columns)
+	{
+		int rows = Mathf.Max(1, Mathf.CeilToInt(optionCount / (float)Mathf.Max(1, columns)));
+		return 34f + rows * 48f + 8f;
+	}
 
 	private static void SetOptions(Dropdown dropdown, List<string> options)
 
@@ -1112,7 +1240,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		}
 
-		int charIndex = Mathf.Clamp(_characterDropdown.value, 0, chars.Count - 1);
+		int charIndex = Mathf.Clamp(_characterIndex, 0, chars.Count - 1);
 
 		List<CostumeEntry> list = UmaViewerMain.Instance.Costumes.Where((CostumeEntry x) => x != null && x.CharaId == chars[charIndex].Id).ToList();
 
@@ -1454,7 +1582,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 	{
 
-		if (_variants.Count == 0 || _trackDropdown.options.Count == 0)
+		if (_variants.Count == 0)
 
 		{
 
@@ -1462,15 +1590,15 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		}
 
-		int index = Mathf.Clamp(_trackDropdown.value, 0, _trackDropdown.options.Count - 1);
+		int index = Mathf.Clamp(_trackGrid.Value, 0, _variants.Select((RaceVariant x) => x.Track).Distinct().Count() - 1);
 
 		int track = _variants.Select((RaceVariant x) => x.Track).Distinct().ElementAt(index);
 
-		int season = _seasonDropdown.value;
+		int season = _seasonGrid.Value;
 
-		int weather = _weatherDropdown.value;
+		int weather = _weatherGrid.Value;
 
-		int time = _timeDropdown.value;
+		int time = _timeGrid.Value;
 
 		return _variants.FirstOrDefault((RaceVariant x) => x.Track == track && (season == 0 || x.Season == season) && (weather == 0 || x.Weather == weather) && (time == 0 || x.Time == time));
 
@@ -2368,7 +2496,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 	{
 
-		return (new string[6] { "默认", "春", "夏", "秋", "冬", "樱花" })[Mathf.Clamp(v, 0, 5)];
+		return (new string[6] { "默认", "春", "夏", "秋", "冬", "樱" })[Mathf.Clamp(v, 0, 5)];
 
 	}
 
