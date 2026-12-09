@@ -193,11 +193,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
-	private Dropdown _costumeDropdown;
-	private RectTransform _characterButtonRow;
-	private Text _characterLabel;
-	private RaceCharacterPicker _characterPicker;
-	private int _characterIndex;
+	private LiveCharacterSelect _characterSlot;
 
 
 
@@ -339,7 +335,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 			SetStatus("未找到赛场资源；请先确认本地数据库/资源索引包含 3d/env/race");
 
-			_panel.SetActive(value: false);
+			ClosePanel();
 
 		}
 
@@ -650,6 +646,17 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
+	private void ClosePanel()
+	{
+		var ui = UmaViewerUI.Instance;
+		if (ui && _characterSlot && ui.CurrentSeletChara == _characterSlot)
+		{
+			ui.CurrentSeletChara = null;
+			ui.SelectCharacterPannel.SetActive(false);
+		}
+		_panel.SetActive(false);
+	}
+
 	private void BuildPanel()
 
 	{
@@ -660,20 +667,21 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		Canvas rootCanvas = ui.canvasScaler.GetComponent<Canvas>().rootCanvas;
 
-		_panel = new GameObject("RaceExplorerDialog", typeof(RectTransform), typeof(Image));
+		_panel = new GameObject("RaceExplorerDialog", typeof(RectTransform));
 
 		_panel.transform.SetParent(rootCanvas.transform, worldPositionStays: false);
 
 		Stretch((RectTransform)_panel.transform, 0f, 0f, 0f, 0f);
 
-		_panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.35f);
 
-		_panel.SetActive(value: false);
+		ClosePanel();
 
 		_launcher = NavigationButton(ui.JukeboxButton, "赛场探索", () =>
 
 		{
 
+			ui.LiveSelectPannel.SetActive(false);
+			ui.CurrentSeletChara = null;
 			_panel.transform.SetAsLastSibling();
 
 			_panel.SetActive(value: true);
@@ -684,9 +692,9 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		RectTransform rectTransform = (RectTransform)window.transform;
 
-		rectTransform.anchorMin = new Vector2(0.21f, 0.12f);
+		rectTransform.anchorMin = new Vector2(0.28f, 0.12f);
 
-		rectTransform.anchorMax = new Vector2(0.79f, 0.86f);
+		rectTransform.anchorMax = new Vector2(0.84f, 0.86f);
 
 		Vector2 offsetMin = (rectTransform.offsetMax = Vector2.zero);
 
@@ -720,7 +728,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		{
 
-			_panel.SetActive(value: false);
+			ClosePanel();
 
 		});
 
@@ -792,9 +800,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		goalDropdown = Choice("终点标");
 
-		_characterButtonRow = ActorRow("角色");
-
-		_costumeDropdown = Choice("服装");
+		ActorRow("角色／服装");
 
 		content.sizeDelta = new Vector2(0f, cursor + 24f);
 
@@ -835,9 +841,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 				_weatherGrid.Changed += _ => RefreshEvents(_);
 				_timeGrid.Changed += _ => RefreshEvents(_);
 
-		RefreshCharacterLabel();
 
-		RefreshCostumes(0);
 
 
 		// A labelled block that holds a grid of exclusive buttons. Height grows with
@@ -882,22 +886,21 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 						return holder;
 		}
 
-		// The character is picked from a panel that slides in from the left, the way
-		// the gacha and Live screens present their cast, rather than scrolling a
-		// dropdown. The row only shows the current pick.
-		RectTransform ActorRow(string label)
+		// Keep the Live slot's native dimensions and use its existing left picker.
+		void ActorRow(string label)
 		{
-			var holder = new GameObject(label + "Row", typeof(RectTransform)).GetComponent<RectTransform>();
-			holder.SetParent(content, worldPositionStays: false);
+			var size = ui.LiveSelectList.content.GetComponent<GridLayoutGroup>().cellSize;
+			var height = Mathf.Max(68f, size.y + 20f);
+			var holder = new GameObject("ActorRow", typeof(RectTransform)).GetComponent<RectTransform>();
+			holder.SetParent(content, false);
 			holder.anchorMin = new Vector2(0f, 1f);
-			holder.anchorMax = new Vector2(1f, 1f);
+			holder.anchorMax = Vector2.one;
 			holder.pivot = new Vector2(0.5f, 1f);
-			holder.sizeDelta = new Vector2(-32f, 68f);
+			holder.sizeDelta = new Vector2(-32f, height);
 			holder.anchoredPosition = new Vector2(0f, -cursor);
-			cursor += 68f;
-
+			cursor += height;
 			var caption = UnityEngine.Object.Instantiate(window.SelectedInfo, holder);
-			caption.gameObject.SetActive(value: true);
+			caption.gameObject.SetActive(true);
 			caption.text = label;
 			caption.font = UiFont.Get();
 			caption.fontSize = 22;
@@ -905,40 +908,22 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 			Stretch(caption.rectTransform, 8f, 0f, 0f, 0f);
 			caption.rectTransform.anchorMax = new Vector2(0.3f, 1f);
 
-			var buttonObject = new GameObject("Picker", typeof(RectTransform), typeof(Image), typeof(Button));
-			var buttonRect = (RectTransform)buttonObject.transform;
-			buttonRect.SetParent(holder, false);
-			buttonRect.anchorMin = new Vector2(0.3f, 0f);
-			buttonRect.anchorMax = new Vector2(1f, 1f);
-			buttonRect.offsetMin = new Vector2(0f, 10f);
-			buttonRect.offsetMax = new Vector2(-14f, -10f);
-
-			var background = buttonObject.GetComponent<Image>();
-			background.color = new Color(1f, 1f, 1f, 0.92f);
-			var button = buttonObject.GetComponent<Button>();
-			button.targetGraphic = background;
-			button.onClick.AddListener(() =>
-			{
-				if (_characterPicker == null) BuildCharacterPicker();
-				_characterPicker.Toggle();
-			});
-
-			var current = new GameObject("Current", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-			current.transform.SetParent(buttonObject.transform, false);
-			current.font = UiFont.Get();
-			current.fontSize = 18;
-			current.color = new Color(0.16f, 0.16f, 0.16f, 1f);
-			current.alignment = TextAnchor.MiddleCenter;
-			current.raycastTarget = false;
-			var currentRect = (RectTransform)current.transform;
-			currentRect.anchorMin = Vector2.zero;
-			currentRect.anchorMax = Vector2.one;
-			currentRect.offsetMin = new Vector2(8f, 0f);
-			currentRect.offsetMax = new Vector2(-8f, 0f);
-			_characterLabel = current;
-			RefreshCharacterLabel();
-
-			return holder;
+			_characterSlot = UnityEngine.Object.Instantiate(ui.LiveSelectPrefab, holder).GetComponent<LiveCharacterSelect>();
+			_characterSlot.StandaloneSelection = true;
+			_characterSlot.IndexText.text = "";
+			var slotRect = (RectTransform)_characterSlot.transform;
+			slotRect.anchorMin = slotRect.anchorMax = new Vector2(0.3f, 0.5f);
+			slotRect.pivot = new Vector2(0f, 0.5f);
+			slotRect.anchoredPosition = Vector2.zero;
+			slotRect.sizeDelta = size;
+			_characterSlot.gameObject.SetActive(true);
+			var character = UmaViewerMain.Instance.Characters.FirstOrDefault(x => x != null && !x.IsMob);
+			var costume = UmaViewerMain.Instance.Costumes.FirstOrDefault(x => x != null && character != null && x.CharaId == character.Id);
+			if (costume != null)
+				_characterSlot.SetValue(character, costume.BodyTypeSub.ToString("D2"), costume.Icon ?? ui.CostumeIconDefault, "", costume.MasterDressId);
+			var button = _characterSlot.GetComponent<Button>();
+			button.onClick = new Button.ButtonClickedEvent();
+			button.onClick.AddListener(() => _characterSlot.SelectChara(ui));
 		}
 
 		Dropdown Choice(string label)
@@ -1017,36 +1002,6 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 	}
 
 
-
-	/// <summary>
-		/// Builds the roster dialog from the project's own character row widget
-		/// (LiveSelectPrefab / LiveCharacterSelect), so picking a character behaves the
-		/// same as on the Live and gacha screens instead of a bespoke list.
-		/// </summary>
-		private void BuildCharacterPicker()
-		{
-			_characterPicker = _panel.AddComponent<RaceCharacterPicker>();
-			_characterPicker.Build((RectTransform)_panel.transform, UmaViewerUI.Instance.LiveSelectPrefab, chosen =>
-			{
-				var chars = UmaViewerMain.Instance.Characters.Where(x => x != null && !x.IsMob).OrderBy(x => x.Id).ToList();
-				_characterIndex = Mathf.Max(0, chars.IndexOf(chosen));
-				RefreshCharacterLabel();
-				RefreshCostumes(_characterIndex);
-			});
-		}
-
-		private void RefreshCharacterLabel()
-		{
-			if (!_characterLabel) return;
-			var chars = UmaViewerMain.Instance.Characters.Where(x => x != null && !x.IsMob).OrderBy(x => x.Id).ToList();
-			if (chars.Count == 0)
-			{
-				_characterLabel.text = "无可用角色";
-				return;
-			}
-			_characterIndex = Mathf.Clamp(_characterIndex, 0, chars.Count - 1);
-			_characterLabel.text = $"{chars[_characterIndex].Id} {chars[_characterIndex].GetName()}";
-		}
 
 		/// <summary>
 		/// Height a grid needs for a given option count: a caption strip plus one
@@ -1172,38 +1127,6 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
-	private void RefreshCostumes(int index)
-
-	{
-
-		if (_costumeDropdown == null || UmaViewerMain.Instance == null)
-
-		{
-
-			return;
-
-		}
-
-		List<CharaEntry> list = UmaViewerMain.Instance.Characters.Where((CharaEntry x) => x != null && !x.IsMob).ToList();
-
-		if (index >= 0 && index < list.Count)
-
-		{
-
-			int charaId = list[index].Id;
-
-			SetOptions(_costumeDropdown, (from x in UmaViewerMain.Instance.Costumes
-
-				where x != null && x.CharaId == charaId
-
-				select x.DressName).ToList());
-
-		}
-
-	}
-
-
-
 	private void LoadSelected()
 
 	{
@@ -1228,33 +1151,15 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		}
 
-		List<CharaEntry> chars = UmaViewerMain.Instance.Characters.Where((CharaEntry x) => x != null && !x.IsMob).ToList();
-
-		if (chars.Count == 0)
-
+		if (_characterSlot.CharaEntry == null || string.IsNullOrEmpty(_characterSlot.CostumeId))
 		{
-
-			SetStatus("没有可用角色");
-
+			SetStatus("请选择角色与服装");
 			return;
-
 		}
-
-		int charIndex = Mathf.Clamp(_characterIndex, 0, chars.Count - 1);
-
-		List<CostumeEntry> list = UmaViewerMain.Instance.Costumes.Where((CostumeEntry x) => x != null && x.CharaId == chars[charIndex].Id).ToList();
-
-		if (list.Count == 0)
-
-		{
-
-			SetStatus("该角色没有可用服装");
-
-			return;
-
-		}
-
-		CostumeEntry costumeEntry = list[Mathf.Clamp(_costumeDropdown.value, 0, list.Count - 1)];
+		CharaEntry character = _characterSlot.CharaEntry;
+		string modelId = _characterSlot.CostumeId;
+		string headCostumeId = _characterSlot.HeadCostumeId;
+		int masterDressId = _characterSlot.MasterDressId;
 
 		Camera main = Camera.main;
 
@@ -1306,15 +1211,11 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		UmaViewerMain main2 = UmaViewerMain.Instance;
 
-		CharaEntry character = chars[charIndex];
-
-		string modelId = costumeEntry.BodyTypeSub.ToString("D2");
-
-		string text = $"bdy{character.Id}_{modelId}";
+		string text = modelId.Length >= 4 ? "bdy" + modelId.Substring(0, modelId.LastIndexOf('_')) : $"bdy{character.Id}_{modelId}";
 
 		string bodyFolder = UmaDatabaseController.BodyPath + text + "/";
 
-		if (!main2.AbList.ContainsKey(bodyFolder + "pfb_" + text))
+		if (modelId.Length < 4 && !main2.AbList.ContainsKey(bodyFolder + "pfb_" + text))
 
 		{
 
@@ -1530,7 +1431,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		{
 
-			StartCoroutine(FinishLoad(variant, character, modelId, selectedEvents, textures, goals));
+			StartCoroutine(FinishLoad(variant, character, modelId, headCostumeId, masterDressId, selectedEvents, textures, goals));
 
 		});
 
@@ -1606,7 +1507,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 
 
-	private IEnumerator FinishLoad(RaceVariant variant, CharaEntry character, string modelId, List<UmaDatabaseEntry> selectedEvents, Dictionary<string, UmaDatabaseEntry> textures, Dictionary<string, UmaDatabaseEntry> goals)
+	private IEnumerator FinishLoad(RaceVariant variant, CharaEntry character, string modelId, string headCostumeId, int masterDressId, List<UmaDatabaseEntry> selectedEvents, Dictionary<string, UmaDatabaseEntry> textures, Dictionary<string, UmaDatabaseEntry> goals)
 
 	{
 
@@ -1770,7 +1671,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		int bound = BindCourseTextures(_world, textures);
 
-		yield return UmaViewerBuilder.Instance.LoadUma(character, modelId, mini: false);
+		yield return UmaViewerBuilder.Instance.LoadUma(character, modelId, mini: false, haedCostumeId: headCostumeId);
 
 		_actor = UmaViewerBuilder.Instance.CurrentUMAContainer;
 
@@ -1806,9 +1707,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		raceExplorerActorController.Configure(raceCamera, skyDome, character.Id);
 
-		List<CostumeEntry> list2 = UmaViewerMain.Instance.Costumes.Where((CostumeEntry x) => x != null && x.CharaId == character.Id).ToList();
-
-		CostumeEntry costume = ((list2.Count > 0) ? list2[Mathf.Clamp(_costumeDropdown.value, 0, list2.Count - 1)] : null);
+		CostumeEntry costume = UmaViewerMain.Instance.Costumes.FirstOrDefault(x => x != null && masterDressId > 0 && x.MasterDressId == masterDressId);
 
 		ApplyWeatherDress(_actor, variant, costume);
 
@@ -1822,7 +1721,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		}
 
-		_panel.SetActive(value: false);
+		ClosePanel();
 
 		_launcher.SetActive(value: false);
 
@@ -1884,7 +1783,6 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 			actor.LiveMasterDressId = costume.MasterDressId;
 
-			actor.LiveHeadModelSubId = costume.BodyTypeSub;
 
 		}
 
@@ -1906,7 +1804,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 			HasDress = true,
 
-			GeneralDress = false,
+			GeneralDress = costume != null && costume.CharaId == 0,
 
 			PersonalDress = false
 
@@ -2424,7 +2322,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		_launcher.SetActive(value: true);
 
-		_panel.SetActive(value: false);
+		ClosePanel();
 
 		_busy = false;
 

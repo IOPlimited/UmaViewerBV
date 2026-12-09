@@ -3,6 +3,8 @@ using UnityEngine.UI;
 
 public class LiveCharacterSelect : MonoBehaviour
 {
+    // Allows other dialogs to use the same left character/costume picker.
+    public bool StandaloneSelection;
     public CharaEntry CharaEntry;
     public string CostumeId;
     public string HeadCostumeId;
