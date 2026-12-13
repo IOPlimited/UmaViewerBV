@@ -8,7 +8,7 @@ using UnityEngine;
 public partial class UmaContainerCharacter
 {
     public LiveDirtMaterialBindings LiveDirtBindings { get; private set; }
-    public LiveDirtTextureContext LiveDirtContext { get; private set; }
+    public LiveDirtTextureContext LiveDirtContext { get; internal set; }
     public readonly List<string> LiveDirtResourceRequests=new List<string>();
     public LiveCharacterPlaybackOptions LivePlaybackOptions { get; private set; }
 
@@ -38,6 +38,19 @@ public partial class UmaContainerCharacter
             AttachmentSwapTextureName=""
         };
         LiveDirtTextureArray=LiveDirtTextureLoader.Load(LiveDirtContext,LoadLiveDirtResource,LiveDirtTextureArray);
+    }
+
+    internal Texture LoadLiveDirtResourceForRace(string path)=>LoadLiveDirtResource(path);
+
+    /// <summary>
+    /// Rain/snow supply a wet texture set instead of the dirt one. The caller
+    /// builds the context (dress row + body ids) and swaps the array here so the
+    /// builder never loads the opaque mud images.
+    /// </summary>
+    internal void ApplyWetTextures(Gallop.Live.LiveDirtTextureContext context)
+    {
+        LiveDirtContext=context;
+        LiveDirtTextureArray=Gallop.Live.LiveWetTextureLoader.Load(context,LoadLiveDirtResource, null);
     }
 
     Texture LoadLiveDirtResource(string path)

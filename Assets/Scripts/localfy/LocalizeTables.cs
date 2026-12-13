@@ -16,6 +16,14 @@ namespace Gallop
 
         private static Dictionary<int, string> _chara;
         private static Dictionary<int, string> _mob;
+        private static Dictionary<int, string> _races;
+        public static string GetRaceTitle(int id) { Ensure(); return _races != null && _races.TryGetValue(id,out var title) ? title : null; }
+        private static Dictionary<int, string> _tracks;
+        public static string GetTrackName(int id)
+        {
+            Ensure();
+            return _tracks != null && _tracks.TryGetValue(id, out var name) ? name : null;
+        }
         private static bool _loaded;
         private static readonly HashSet<int> _missing = new HashSet<int>();
 
@@ -73,6 +81,8 @@ namespace Gallop
 
                 _chara = ToMap(root, "6");
                 _mob = ToMap(root, "59");
+                _tracks = ToMap(root, "35");
+                _races = ToMap(root, "33");
 
                 Debug.Log($"[LocalizeTables] chara={_chara.Count} mob={_mob.Count}");
             }
