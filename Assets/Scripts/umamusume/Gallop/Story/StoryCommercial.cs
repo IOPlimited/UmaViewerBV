@@ -178,7 +178,7 @@ internal sealed class StoryCommercial : StoryRaceCutIn
         overlay.enabled = true;
         var timeline = new CommercialRace(assets, commands, cut.StoryEndTime);
         yield return race.WarmCommercial(timeline, assets.Load<RaceSerializedParam>(replay), trainee, model,
-            Config.Instance.DownloadMissingResources, progress);
+            Config.Instance.CanDownloadMissingResources, progress);
         scene = new StoryRaceView(race, builder, false);
         scene.BindCommercial(output, cut.StoryPostEffects);
         yield return scene.Prepare();

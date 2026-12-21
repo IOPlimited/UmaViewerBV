@@ -1,16 +1,12 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.Serialization;
-using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 public class UmaUIContainer : MonoBehaviour
 {
     private const string UmaFontResourcePath = "Fonts & Materials/dynamic01 SDF 1";
-    private const string ChineseFontSourceResourcePath = "Fonts/NotoSansCJKsc-Bold";
     private const float ChineseFontSize = 20f;
-    private static TMP_FontAsset _runtimeChineseFont;
-    private static bool _chineseFontMissingLogged;
 
     public enum TextType
     {
@@ -142,7 +138,11 @@ public class UmaUIContainer : MonoBehaviour
             TextMesh.gameObject.SetActive(useTmp);
 
         if (Text != null)
+        {
+            if (!useTmp && Application.isPlaying && Config.Instance?.Language == Language.Cn)
+                Text.font = UiFont.Chinese;
             Text.gameObject.SetActive(!useTmp);
+        }
     }
 
     private void ApplyLanguageFont()
@@ -169,29 +169,5 @@ public class UmaUIContainer : MonoBehaviour
         }
     }
 
-    public static TMP_FontAsset GetRuntimeCjkFont()
-    {
-        if (_runtimeChineseFont != null)
-            return _runtimeChineseFont;
-
-        Font sourceFont = Resources.Load<Font>(ChineseFontSourceResourcePath);
-        if (sourceFont == null)
-        {
-            if (!_chineseFontMissingLogged)
-            {
-                Debug.LogError($"Chinese font not found at Resources/{ChineseFontSourceResourcePath}.");
-                _chineseFontMissingLogged = true;
-            }
-            return null;
-        }
-
-        _chineseFontMissingLogged = false;
-
-        _runtimeChineseFont = TMP_FontAsset.CreateFontAsset(sourceFont, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
-
-        if (_runtimeChineseFont != null)
-            _runtimeChineseFont.name = "Noto Sans CJK SC Bold Dynamic";
-
-        return _runtimeChineseFont;
-    }
+    public static TMP_FontAsset GetRuntimeCjkFont() => UiFont.ChineseTmp;
 }

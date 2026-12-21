@@ -31,7 +31,7 @@ internal sealed class StoryMoviePlayback : IDisposable
 
     internal IEnumerator Warm(UmaDatabaseEntry entry, Action<int, int, string> progress, Format kind = Format.FullScreen)
     {
-        if (Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone)
+        if (Config.Instance.CanDownloadMissingResources)
             yield return UmaViewerDownload.DownloadAssets(new System.Collections.Generic.List<UmaDatabaseEntry> { entry }, progress);
         if (!UmaViewerDownload.IsAssetCached(entry)) throw new FileNotFoundException("Movie unavailable: " + entry.Name);
         string cache = Path.Combine(Application.persistentDataPath, "StoryMovies");

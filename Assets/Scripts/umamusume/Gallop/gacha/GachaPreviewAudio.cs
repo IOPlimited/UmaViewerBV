@@ -105,7 +105,7 @@ internal sealed class GachaPreviewAudio : IDisposable
 
     public IEnumerator PrepareCharacterBanks(IEnumerable<int> cards, Action<int, int, string> progress)
     {
-        if (!Config.Instance.DownloadMissingResources && Config.Instance.WorkMode != WorkMode.Standalone)
+        if (!Config.Instance.CanDownloadMissingResources)
             yield break;
 
         yield return UmaViewerDownload.DownloadAssets(CollectCharacterBanks(cards), progress);

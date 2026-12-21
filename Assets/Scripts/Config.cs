@@ -41,6 +41,7 @@ public class Config
 
     public string DownloadMissingResourcesTip = "true/false. automatically download missing files, which may require a VPN.";
     public bool DownloadMissingResources = true;
+    public bool CanDownloadMissingResources => WorkMode == WorkMode.Standalone || DownloadMissingResources;
 
     public string UseNetworkProxyTip = "true/false. Use a proxy for downloads. When enabled, follow the system proxy by default; when disabled, connect directly.";
     public bool UseNetworkProxy = true;

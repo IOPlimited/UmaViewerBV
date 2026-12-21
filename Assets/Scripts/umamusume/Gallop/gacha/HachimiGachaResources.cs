@@ -12,8 +12,6 @@ internal static class HachimiGachaResources
     private static JObject titles;
     private static JObject captions;
 
-    internal static Font Font => Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
-
     internal static string CardTitle(int card)
     {
         titles ??= ReadJson("titles.json");

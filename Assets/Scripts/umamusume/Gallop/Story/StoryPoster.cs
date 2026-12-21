@@ -56,7 +56,7 @@ internal sealed class StoryPoster : StoryRaceCutIn
             {
                 var shot = new CommercialRace(assets, assets.Load<SingleModeScenarioLegendReputationPosterCaptureParam>(Capture));
                 yield return race.WarmCommercial(shot, assets.Load<RaceSerializedParam>(replay), trainee, model,
-                    Config.Instance.DownloadMissingResources, progress);
+                    Config.Instance.CanDownloadMissingResources, progress);
                 using var scene = new StoryRaceView(race, builder, false);
                 scene.BindCommercial(goal, null);
                 yield return scene.Prepare();

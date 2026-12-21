@@ -29,7 +29,7 @@ public partial class UmaViewerUI
     private int gachaSetSelectedSlot;
     private bool gachaSetPickingCutIn;
 
-    private Font GachaSetFont => Config.Instance.Language == Language.Cn ? HachimiGachaResources.Font : LiveSelectInfoText.font;
+    private Font GachaSetFont => Config.Instance.Language == Language.Cn ? UiFont.Chinese : LiveSelectInfoText.font;
     private Text gachaSetCount;
     private Button gachaSetRemove;
 
@@ -241,7 +241,11 @@ public partial class UmaViewerUI
     private void SetGachaSetLabel(Transform control, string value)
     {
         var text = control.GetComponentInChildren<TMPro.TMP_Text>(true);
-        if (text) text.text = value;
+        if (text)
+        {
+            if (Config.Instance.Language == Language.Cn) UiFont.ApplyChinese(text);
+            text.text = value;
+        }
         var legacy = control.GetComponentInChildren<Text>(true);
         if (legacy)
         {

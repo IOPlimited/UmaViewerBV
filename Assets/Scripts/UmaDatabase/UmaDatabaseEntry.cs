@@ -53,7 +53,8 @@ public class UmaDatabaseEntry
     {
         get
         {
-            if ((Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone) && !UmaViewerDownload.IsAssetCached(this) && !UmaMissingAssets.IsMissing(Url))
+            if (Config.Instance.CanDownloadMissingResources && !UmaViewerDownload.IsAssetCached(this) &&
+                !UmaViewerDownload.IsKnownMissing(this))
             {
                 DownloadAsset(this);
             }

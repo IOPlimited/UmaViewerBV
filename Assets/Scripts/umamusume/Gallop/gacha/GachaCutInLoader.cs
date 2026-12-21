@@ -622,7 +622,7 @@ internal sealed class GachaCutInLoader : IDisposable
             var nameTexture = LoadNamedAsset<Texture2D>(paths.NameTexture);
             var nameEffect = rarity == 3 ? LoadNamedAsset<GameObject>(CharacterCompleteEffect) : null;
             var nameEffectMaterial = nameEffect ? LoadNamedAsset<Material>(UiAdditiveMaterial) : null;
-            var font = Config.Instance.Language == Language.Cn ? HachimiGachaResources.Font : null;
+            var font = Config.Instance.Language == Language.Cn ? UiFont.Chinese : null;
             var localizedName = Config.Instance.Language == Language.Cn && namePrefab
                 ? HachimiGachaResources.LoadName(paths.NameTexture) : null;
             var localizedComment = Config.Instance.Language == Language.Cn && commentPrefab
@@ -749,7 +749,7 @@ internal sealed class GachaCutInLoader : IDisposable
             .Where(card => !excluded.Contains(card.Character))
             .Select(card => card.Id)
             .ToList();
-        bool canDownload = Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone;
+        bool canDownload = Config.Instance.CanDownloadMissingResources;
         var art = new List<(int Id, Texture2D Texture, bool Thumbnail)>(groups.Length);
         Texture2D thumbMask = null, fullMask = null;
         UmaAssetManager.LoadTracked(bundleLoads, () =>

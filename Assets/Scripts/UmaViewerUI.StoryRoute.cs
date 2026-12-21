@@ -137,7 +137,7 @@ public partial class UmaViewerUI
             var visible = storyVisibleEntries.Where(e => e.ScenarioId == storySelectedEntry.ScenarioId).ToList();
             var members = UmaDatabaseController.Instance.ScenarioMembers(storySelectedEntry.ScenarioId).ToHashSet();
             var pending = IndexScenarioCasts(visible, members);
-            if (pending.Count > 0 && Config.Instance.DownloadMissingResources)
+            if (pending.Count > 0 && Config.Instance.CanDownloadMissingResources)
             {
                 var assets = pending.Select(e => FindStoryResource(e.Key)).Where(path => path != null)
                     .Distinct().Select(path => Main.AbList[path]).ToList();
@@ -188,7 +188,7 @@ public partial class UmaViewerUI
         var entries = storyPlan.Steps.SelectMany(s => s.Options).Where(e => e.StoryId > 0 &&
             (storyPlan.Rules.Count > 0 || e.StoryId is 400002020 or 400002027 or 400002044 or 400002217 or >= 400002219 and <= 400002222 || e.RaceTargets != null ||
                 e.RaceEvent && e.VariantGroup != 0 && RaceVariant(e) == null)).ToList();
-        if (entries.Count > 0 && Config.Instance.DownloadMissingResources)
+        if (entries.Count > 0 && Config.Instance.CanDownloadMissingResources)
         {
             var assets = entries.Select(e => FindStoryResource(RouteKey(e))).Where(path => path != null)
                 .Distinct().Select(path => Main.AbList[path]).ToList();

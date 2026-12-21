@@ -604,6 +604,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		{
 
+			if (Config.Instance?.Language == Language.Cn) UiFont.ApplyChinese(componentInChildren);
 			componentInChildren.text = value;
 
 		}
@@ -614,6 +615,7 @@ public sealed class RaceStadiumExplorer : MonoBehaviour
 
 		{
 
+			if (Config.Instance?.Language == Language.Cn) componentInChildren2.font = UiFont.Chinese;
 			componentInChildren2.text = value;
 
 		}

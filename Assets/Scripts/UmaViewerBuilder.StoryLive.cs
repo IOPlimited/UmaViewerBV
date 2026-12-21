@@ -377,7 +377,7 @@ public partial class UmaViewerBuilder
             var unique = entries.GroupBy(entry => entry.Name).Select(group => group.First()).ToArray();
             var dependencies = unique.SelectMany(entry => UmaAssetManager.SearchAB(Main, entry))
                 .GroupBy(entry => entry.Name).Select(group => group.First()).ToArray();
-            if (Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone)
+            if (Config.Instance.CanDownloadMissingResources)
                 yield return UmaViewerDownload.DownloadAssets(dependencies.ToList(), progress);
             double slice = Time.realtimeSinceStartupAsDouble;
             for (int index = 0; index < unique.Length; index++)

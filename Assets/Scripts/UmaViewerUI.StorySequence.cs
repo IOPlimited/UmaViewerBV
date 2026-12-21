@@ -187,13 +187,13 @@ public partial class UmaViewerUI
         {
             part.Resources = new StoryTimelineResources(storyRetainedReferences);
             part.CutIn = part.Entry.Training != null ? CreateTrainingCut(part.Resources) : CreateCommercial(part.Resources);
-            yield return part.CutIn.Warm(Config.Instance.DownloadMissingResources, StorySequenceProgress);
+            yield return part.CutIn.Warm(Config.Instance.CanDownloadMissingResources, StorySequenceProgress);
             yield break;
         }
         if (part.Entry.Gift != null || part.Entry.Bloom != null)
         {
             part.Resources = new StoryTimelineResources(storyRetainedReferences);
-            yield return StoryTimelineResources.PreparePaths(part.Entry.Gift?.Paths ?? part.Entry.Bloom.Paths, Config.Instance.DownloadMissingResources, StorySequenceProgress);
+            yield return StoryTimelineResources.PreparePaths(part.Entry.Gift?.Paths ?? part.Entry.Bloom.Paths, Config.Instance.CanDownloadMissingResources, StorySequenceProgress);
             yield break;
         }
         switch (part.Entry.StoryType)
@@ -201,16 +201,16 @@ public partial class UmaViewerUI
             case 1:
                 part.Resources = new StoryTimelineResources(storyRetainedReferences);
                 yield return part.Resources.Prepare(FindStoryResource(part.Key), FindStoryResource(part.Key + "_resources"),
-                    Config.Instance.DownloadMissingResources, StorySequenceProgress, () => storyActivePart?.Started == true);
+                    Config.Instance.CanDownloadMissingResources, StorySequenceProgress, () => storyActivePart?.Started == true);
                 if (part.Entry.Category == "Valentine’s Day")
                 {
-                    yield return part.Resources.PrepareAdditional(ValentineGift.MusicPaths, Config.Instance.DownloadMissingResources);
+                    yield return part.Resources.PrepareAdditional(ValentineGift.MusicPaths, Config.Instance.CanDownloadMissingResources);
                     // The campaign owns this loop across the message card and the dialogue.
                     foreach (var block in part.Resources.Timeline.BlockList)
                         block.BgmTrack?.ClipList?.RemoveAll(key => key is StoryTimelineBgmClipDataBase bgm && bgm.IsPlaySingleModeBgm);
                 }
                 if (part.Resources.ResourceList.IsUseHomeMyPageCharaPartVoice)
-                    yield return part.Resources.PrepareHomeVoice(StoryActor(part.Entry), Config.Instance.DownloadMissingResources, StorySequenceProgress);
+                    yield return part.Resources.PrepareHomeVoice(StoryActor(part.Entry), Config.Instance.CanDownloadMissingResources, StorySequenceProgress);
                 yield return part.Resources.WarmAssets(StorySequenceProgress, part == storyNextPart ? .002 : .008);
                 if (part == storyNextPart)
                     yield return StoryTimelineAudio.WarmVoices(part.Resources, () => storyReady);
@@ -234,7 +234,7 @@ public partial class UmaViewerUI
             case 3:
                 part.Race = new StoryRaceResources(storyRetainedReferences);
                 yield return part.Race.Warm(part.Entry.ResourcePath, part.Entry.ResourceId,
-                    Config.Instance.DownloadMissingResources, StorySequenceProgress);
+                    Config.Instance.CanDownloadMissingResources, StorySequenceProgress);
                 break;
             default: throw new NotSupportedException("Story playback host is unavailable: " + part.Entry.StoryType);
         }
@@ -626,7 +626,7 @@ public partial class UmaViewerUI
         int trainee = entry.GalleryFlag > 0 ? actor : 0;
         int card = StoryCard(entry);
         yield return storySession.Prepare(FindStoryResource(storyPlaybackKey), FindStoryResource(storyPlaybackKey + "_resources"),
-            Config.Instance.DownloadMissingResources, (done, total, path) => { storyLoadDone = done; storyLoadTotal = System.Math.Max(1, total); },
+            Config.Instance.CanDownloadMissingResources, (done, total, path) => { storyLoadDone = done; storyLoadTotal = System.Math.Max(1, total); },
             includeEventTitle: entry.EventTitleStyle > 0, trainee: trainee, support: support?.Character ?? 0,
             homeActor: home ? actor : 0, homeCameraPosition: entry.HomeCameraPosition, homeTheme: storyHomeSetting?.Event ?? 0,
             homeResource: storyHomeSetting?.Resource ?? 0, galleryCard: entry.GalleryFlag > 0 ? card : null,
@@ -637,7 +637,7 @@ public partial class UmaViewerUI
         var dressIcon = entry.EventTitleStyle == 4 && dress > 0
             ? Main.Costumes.FirstOrDefault(c => c.MasterDressId == dress)?.Icon : null;
         if (!string.IsNullOrEmpty(titleIconPath) && (!Main.AbList.TryGetValue(titleIconPath, out var icon) ||
-            !Config.Instance.DownloadMissingResources && !UmaViewerDownload.IsAssetCached(icon))) titleIconPath = null;
+            !Config.Instance.CanDownloadMissingResources && !UmaViewerDownload.IsAssetCached(icon))) titleIconPath = null;
         var presentationPaths = new List<string>();
         if (!string.IsNullOrEmpty(titleIconPath)) presentationPaths.Add(titleIconPath);
         if (trainee > 0)
@@ -648,7 +648,7 @@ public partial class UmaViewerUI
             if (StoryTimelineView.HasDialogueCursor(cursor)) presentationPaths.Add(cursor);
         }
         if (presentationPaths.Count > 0)
-            yield return storySession.Resources.PrepareAdditional(presentationPaths, Config.Instance.DownloadMissingResources);
+            yield return storySession.Resources.PrepareAdditional(presentationPaths, Config.Instance.CanDownloadMissingResources);
         storySession.Scene.Landscape = landscape;
         CreateStorySurface(landscape);
         storySession.Scene.Camera.enabled = true;

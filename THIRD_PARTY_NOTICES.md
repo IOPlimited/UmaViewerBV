@@ -45,5 +45,13 @@ The 22 Talent Bloom comment PNGs were supplied separately in
 The duplicate `.png` extension on the first image was removed. No separate
 license was provided for these images. Hachimi's license is not asserted for them.
 
-CutIn costume titles use the project's existing embedded NotoSansCJKsc-Bold font.
 Runtime translation downloads and automatic comment-texture generation are removed.
+
+## Simplified Chinese font
+
+`Assets/Resources/Fonts/UmaViewerCN.otf` combines HYQiHei 95S Blibli
+(© 2013–2022 Beijing Hanyi Innovation Technology Co., Ltd.) with punctuation
+and additional glyphs from DYNAMIC01 (© 2018 Fontworks Inc.). Several missing
+characters were composed from existing glyphs. The font is used in the Simplified
+Chinese interface and in Live, CutIn and Story playback. The application and
+translation licenses do not cover it.

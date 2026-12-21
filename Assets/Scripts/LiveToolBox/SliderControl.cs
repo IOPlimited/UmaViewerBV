@@ -208,7 +208,7 @@ internal sealed class PlaybackSettings
             toggle.SetIsOnWithoutNotify(value);
             toggle.onValueChanged.AddListener(onChanged);
             var caption = toggle.GetComponentInChildren<Text>(true);
-            if (Config.Instance.Language == Language.Cn) caption.font = HachimiGachaResources.Font;
+            if (Config.Instance.Language == Language.Cn) caption.font = UiFont.Chinese;
             caption.text = UiLocalization.T(label);
             return toggle;
         }

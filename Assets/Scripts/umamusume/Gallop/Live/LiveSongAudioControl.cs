@@ -91,7 +91,7 @@ namespace Gallop.Live
             // Prefer the installed client's download path before substituting: only a voice
             // that cannot be found in the index or fetched may be replaced. Keep a bounded
             // budget so an offline client cannot stall Live setup by probing every candidate.
-            bool allowDownload = Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone;
+            bool allowDownload = Config.Instance.CanDownloadMissingResources;
             int downloadBudget = allowDownload ? 7 : 0;
             var playableCache = new Dictionary<int, bool>();
             int downloaded = 0;
