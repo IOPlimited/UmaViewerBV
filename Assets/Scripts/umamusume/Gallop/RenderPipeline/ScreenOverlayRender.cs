@@ -248,10 +248,7 @@ namespace Gallop.RenderPipeline
                 RollParameter = src.RollParameter;
                 ScaleParameter = src.ScaleParameter;
                 IsEnableDepth = src.IsEnableDepth;
-                // REPORT §10.3-B2a（工作流复核发现）：时间轴端 LivePostFilmTimeline.Evaluate
-                // / Copy 均已携带 colorBlendFactor，但本 Setup 此前漏拷，导致
-                // ApplyGlobalShaderProperty（PostFilmBlit 内 ShaderManager.PropertyId.
-                // _colorBlendFactor）整链恒 0，colorBlend 合成层权重失效。
+                // 将时间轴的混合权重传给 PostFilmBlit，否则 _colorBlendFactor 会保持为零。
                 ColorBlendFactor = src.colorBlendFactor;
             }
 

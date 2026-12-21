@@ -15,8 +15,26 @@ public class UmaViewerAudio
         public UmaDatabaseEntry awb;
     }
 
-    public class CuteAudioSource
+    public class CuteAudioSource : IDisposable
     {
+        internal IDisposable decodedBank;
+        internal List<AudioClip> decodedClips;
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (sourceList != null)
+                foreach (var source in sourceList)
+                    if (source) { source.Stop(); source.clip = null; }
+            if (decodedClips != null)
+                foreach (var clip in decodedClips)
+                    if (clip) { clip.UnloadAudioData(); UnityEngine.Object.Destroy(clip); }
+            decodedClips?.Clear();
+            decodedBank?.Dispose();
+            decodedBank = null;
+        }
         public string tag;
         public UmaDatabaseEntry entry;
         public int characterId, voiceCharacterId;
@@ -86,44 +104,51 @@ public class UmaViewerAudio
 
         List<AudioSource> sourceList = new List<AudioSource>();
 
-        List<AudioClip> sounds = UmaViewerBuilder.LoadAudio(entry);
-        if (sounds.Count == 0) throw new InvalidOperationException("No decoded audio streams: " + entry.Name);
-        // Accompaniment is a single cue, but its authored gain is not always
-        // one. Resolve the paired ACB rather than treating AWB PCM as the mix.
-        float cueVolume = 1f;
-        if (part < 0)
+        var cute = new CuteAudioSource { sourceList = sourceList };
+        try
         {
-            string acbName = System.IO.Path.ChangeExtension(entry.Name, ".acb").Replace('\\', '/');
-            var acb = Main.AbSounds.FirstOrDefault(x => string.Equals(x.Name, acbName, StringComparison.OrdinalIgnoreCase));
-            if (acb != null && System.IO.File.Exists(acb.FilePath))
-                using (var stream = System.IO.File.OpenRead(acb.FilePath))
-                    if (!Gallop.Live.LiveVoiceCueResolver.TryResolveCueVolume(stream, 0, out cueVolume, out string error))
-                        throw new InvalidOperationException("Accompaniment cue volume: " + error);
+            List<AudioClip> sounds = UmaViewerBuilder.LoadAudio(entry, bank => cute.decodedBank = bank);
+            cute.decodedClips = sounds;
+            if (sounds.Count == 0) throw new InvalidOperationException("No decoded audio streams: " + entry.Name);
+            // Accompaniment is a single cue, but its authored gain is not always
+            // one. Resolve the paired ACB rather than treating AWB PCM as the mix.
+            float cueVolume = 1f;
+            if (part < 0)
+            {
+                string acbName = System.IO.Path.ChangeExtension(entry.Name, ".acb").Replace('\\', '/');
+                var acb = Main.AbSounds.FirstOrDefault(x => string.Equals(x.Name, acbName, StringComparison.OrdinalIgnoreCase));
+                if (acb != null && System.IO.File.Exists(acb.FilePath))
+                    using (var stream = System.IO.File.OpenRead(acb.FilePath))
+                        if (!Gallop.Live.LiveVoiceCueResolver.TryResolveCueVolume(stream, 0, out cueVolume, out string error))
+                            throw new InvalidOperationException("Accompaniment cue volume: " + error);
+            }
+            foreach(var clip in sounds)
+            {
+                AudioSource source = sourceRoot.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.loop = false;
+                source.clip = clip;
+                source.volume = part >= 0 ? 0f : cueVolume;
+                sourceList.Add(source);
+            }
+
+            Debug.Log(sourceList);
+
+            cute.tag = ((PartForm)part).ToString();
+            cute.entry = entry;
+            cute.waveIds = sounds.Select(x => int.Parse(x.name.Substring(x.name.LastIndexOf('_') + 1))).ToArray();
+            cute.enable = false;
+            cute.volume = cueVolume;
+            cute.pan = 0;
+
+            return cute;
         }
-        foreach(var clip in sounds)
+        catch
         {
-            AudioSource source = sourceRoot.AddComponent<AudioSource>();
-            source.playOnAwake = false;
-            source.loop = false;
-            source.clip = clip;
-            source.volume = part >= 0 ? 0f : cueVolume;
-            sourceList.Add(source);
+            cute.Dispose();
+            UnityEngine.Object.Destroy(sourceRoot);
+            throw;
         }
-
-        Debug.Log(sourceList);
-
-        CuteAudioSource cute = new CuteAudioSource
-        {
-            tag = ((PartForm)part).ToString(),
-            entry = entry,
-            waveIds = sounds.Select(x => int.Parse(x.name.Substring(x.name.LastIndexOf('_') + 1))).ToArray(),
-            enable = false,
-            volume = cueVolume,
-            pan = 0,
-            sourceList = sourceList
-        };
-
-        return cute;
     }
 
     public static void Play(CuteAudioSource sourceList)

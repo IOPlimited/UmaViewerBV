@@ -33,8 +33,8 @@ public partial class UmaContainerCharacter
         foreach(var data in new[]{BodyShaderEffectData,HeadShaderEffectData})
         {
             if(data==null)continue;
-            var component=LiveEmissiveScrollRuntime.Apply(data.Settings,holder.MaterialArray,
-                LiveDirtBindings?.Body0,LiveDirtBindings?.Body);
+            var component=LiveEmissiveScrollRuntime.Apply(data.ModelSettings,holder.MaterialArray,
+                LiveDirtBindings?.Body0,LiveDirtBindings?.Body ?? LiveDirtMaterialBindings.FindBodyMaterials(holder));
             if(component!=null)LiveEmissiveScrollComponents.Add(component);
         }
     }
@@ -81,7 +81,7 @@ public partial class UmaContainerCharacter
 
     void UpdatePreviewShaderEffects(float delta)
     {
-        if(IsLive||IsGachaPreview)return;
+        if(IsLive||IsManuallyDriven)return;
         AdvanceShaderEffects(delta);
     }
 

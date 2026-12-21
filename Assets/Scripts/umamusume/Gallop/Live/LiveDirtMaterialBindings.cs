@@ -27,6 +27,17 @@ namespace Gallop.Live
             return int.TryParse(left[left.Length - 1], out int x) && int.TryParse(right[right.Length - 1], out int y) ? unchecked(x - y) : 0;
         }
 
+        // PartsHolder's Body material registration exists even without Dirt
+        // textures/options. Emissive ApplyTexture consumes its sorted Body[0].
+        internal static Material[] FindBodyMaterials(LiveRendererHolder holder)
+        {
+            int index = holder.FindIndex("M_Body");
+            if (index < 0) return null;
+            var body = holder.GetMaterialArray(index);
+            Array.Sort(body, CompareBodyMaterial);
+            return body;
+        }
+
         public static LiveDirtMaterialBindings Register(Renderer[] renderers, Material[][] materials, int characterId, int headSubId, int bodyModelSubId, int dressBodyType, int dressBodySub, bool generalDress)
         {
             var result = new LiveDirtMaterialBindings();

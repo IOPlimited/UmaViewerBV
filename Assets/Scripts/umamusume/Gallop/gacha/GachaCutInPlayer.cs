@@ -6,6 +6,7 @@ using System.Linq;
 using Gallop;
 using Gallop.ImageEffect;
 using Gallop.Live;
+using ModelPart = Gallop.Live.LiveModelRenderQueue.Part;
 using Gallop.Live.Cutt;
 using Gallop.RenderPipeline;
 using UnityEngine;
@@ -63,6 +64,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     private readonly GachaCutInLoader loader;
     private readonly bool timingOnly;
     private readonly List<VisualTrack<BackgroundKey>> backgrounds = new List<VisualTrack<BackgroundKey>>();
+    private readonly List<PoolWater> waterSurfaces = new List<PoolWater>();
+    private Renderer[] waterActors;
     private readonly List<Material> ownedBackgroundTimeMaterials = new List<Material>();
     private readonly Dictionary<string, Transform> backgroundAnchors = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
     private readonly List<VisualTrack<EffectKey>> effects = new List<VisualTrack<EffectKey>>();
@@ -70,6 +73,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         new Dictionary<string, VisualTrack<EffectKey>>(StringComparer.OrdinalIgnoreCase);
     private readonly List<Gate> gates = new List<Gate>();
     private readonly Dictionary<int, ActorPlayback> cast = new Dictionary<int, ActorPlayback>();
+    private readonly List<(ActorPlayback binding, float depth)> depthOrder = new();
     private readonly Dictionary<UmaContainerCharacter, ActorPlayback> actorPlayback = new Dictionary<UmaContainerCharacter, ActorPlayback>();
     private readonly Transform root;
     private readonly GameObject cameraMotion;
@@ -100,6 +104,14 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     private GachaSupportStage support;
     private Vector3[] lineupPositions;
     private GachaPreviewFlash flash;
+    private bool subtitlesVisible = true;
+
+    internal void SetSubtitles(bool visible)
+    {
+        subtitlesVisible = visible;
+        flash?.SetCommentVisible(visible);
+    }
+
     private int flashResultIndex = -1;
     private readonly int monitor = UnityEngine.Random.Range(0, GateMonitors.Length);
     private Transform cutRoot;
@@ -141,7 +153,59 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             (jumpFrame > lastFrame || Current.AlbumUpgradeCanSkip)));
     internal bool AtFinalName => chapter >= 0 && !Finished && supportOptions == null &&
         (Current.Unique || selections != null) && Current.ResultIndex == cards.Count - 1 && waitForTap && ShowingResultName;
+    internal void SetStoryPreparedActive(bool active)
+    {
+        if (!root) return;
+        root.gameObject.SetActive(active);
+        audio.SetPaused(!active);
+        camera.enabled = false;
+        if (orthoBackgroundCamera) orthoBackgroundCamera.enabled = false;
+    }
+
+    internal void PauseCommercial(bool paused)
+    {
+        audio.SetPaused(paused);
+        SetEffectAnimatorsPaused(paused);
+        foreach (var binding in cast.Values) binding.SetLegacyPhysicsPaused(paused);
+    }
+
     internal void SetMuted(bool muted) => audio.SetMuted(muted);
+    internal void SetBookTextures(Texture cover, Texture obi) => props.SetBookTextures(cover, obi);
+
+    internal void PreparePhotoBackground()
+    {
+        // Each Legend still has one static BackGround2D key per plane.
+        foreach (var group in Current.Sheet.BackGround2DList)
+        {
+            var track = group.DataList;
+            var key = CurrentKey(Keys(track), 0);
+            if (key == null || !key.IsVisible) continue;
+            // The stills use an XZ mesh and keys relative to BackGround2DParent.
+            // StaticVariableDefine.CutIn supplies Z = 48. Calibrate lateral
+            // framing against the tire and vegetable garden stills.
+            var plane = InstantiateVisual(track.Prefab, cutRoot).transform;
+            plane.SetLocalPositionAndRotation(key._pos + new Vector3(7.5f, 0, 48),
+                Quaternion.Euler(key._rot) * Quaternion.Euler(90, 0, 0));
+            plane.localScale = Vector3.Scale(key._scale, new Vector3(-1, 1, 1));
+
+            // Keep the authored framing, expanding only when the portrait
+            // capture would expose an edge (notably the backstage shot).
+            var surface = new Plane(plane.up, plane.position);
+            var extent = plane.GetComponent<Renderer>().localBounds.extents;
+            float fit = 1;
+            for (int i = 0; i < 4; i++)
+            {
+                var ray = camera.ViewportPointToRay(new Vector3(i & 1, i >> 1, 0));
+                if (!surface.Raycast(ray, out float distance)) continue;
+                var point = plane.InverseTransformPoint(ray.GetPoint(distance));
+                fit = Mathf.Max(fit, Mathf.Abs(point.x) / extent.x, Mathf.Abs(point.z) / extent.z);
+            }
+            plane.localScale *= fit;
+            plane.gameObject.SetActive(true);
+        }
+    }
+
+    internal void SetExternalPropTexture(int index, Texture texture) => props.SetExternalTexture(index, texture);
     internal void SetAudioPaused(bool paused) => audio.SetPaused(paused);
     internal void SynchronizeAudio() => audio.Synchronize();
     public bool WaitingForTap => waitForTap;
@@ -220,6 +284,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     {
         if (disposed || chapter < 0 || Finished)
             return false;
+        TrainingFlash?.Sample(time);
         if (!target)
             throw new ArgumentNullException(nameof(target));
         float aspect = camera.aspect;
@@ -236,8 +301,19 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         var originalShift = camera.lensShift;
         var overlays = observing ? camera.GetUniversalAdditionalCameraData().cameraStack
             .Where(overlay => overlay).Select(overlay => (Camera: overlay, Aspect: overlay.aspect)).ToArray() : null;
+        var savedLightmap = trainingLightmap.HasValue ? GachaEnvironment.LightmapColors.Read() : (GachaEnvironment.LightmapColors?)null;
+        var savedSun = trainingSun ? RenderSettings.sun : null;
+        int savedMask = trainingSun ? trainingSun.cullingMask : 0;
+        bool wasEnabled = trainingSun && trainingSun.enabled;
         try
         {
+            if (trainingSun)
+            {
+                trainingSun.cullingMask = savedMask | (1 << PreviewLayer);
+                trainingSun.enabled = true;
+                RenderSettings.sun = trainingSun;
+            }
+            trainingLightmap?.Write();
             if (observing)
             {
                 camera.transform.SetPositionAndRotation(ObservationView.position, ObservationView.rotation);
@@ -277,6 +353,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         }
         finally
         {
+            if (trainingSun)
+            {
+                RenderSettings.sun = savedSun;
+                trainingSun.enabled = wasEnabled;
+                trainingSun.cullingMask = savedMask;
+            }
+            savedLightmap?.Write();
             if (orthoBackgroundCamera && orthoBackgroundActive)
             {
                 orthoBackgroundCamera.targetTexture = previous;
@@ -320,9 +403,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     {
         if (disposed || chapter < 0 || Finished || supportOptions != null)
             return;
-        foreach (var background in backgrounds)
-            foreach (var water in background.Water)
-                water.RenderCutIn(camera, RemapWaterLayers(water.reflectLayers), RemapWaterLayers(water.refractLayers), time);
+        environment.RenderWithFog(RenderWaterSurfaces);
+    }
+
+    private void RenderWaterSurfaces()
+    {
+        foreach (var water in waterSurfaces)
+            water.RenderCutIn(camera, RemapWaterLayers(water.reflectLayers), RemapWaterLayers(water.refractLayers), time, waterActors);
     }
 
     private static int RemapWaterLayers(LayerMask layers) =>
@@ -376,6 +463,75 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             orthoBackgroundCamera.enabled = orthoBackgroundActive;
     }
 
+    private StoryValentine valentine;
+    private GameObject storyTrainingBackground;
+    private GameObject storyTrainingSky;
+    private bool trainingMusic;
+    private string trainingSoundKey;
+    internal StoryTimelineTypes.SerializableContext TrainingPreview { private get; set; }
+    internal StoryTimelineResources TrainingAssets { private get; set; }
+    internal GameObject TrainingFootPrefab { private get; set; }
+    private TrainingEnvParam trainingScene;
+    private VisualTrack<BackgroundKey> trainingStageTrack;
+    private readonly Dictionary<MirrorReflection, (float Clip, float Rate)> trainingMirrorDefaults = new();
+    private readonly List<(GameObject Node, bool Initial, (int Frame, bool Visible)[] Changes)> trainingVisibility = new();
+    private Material[] trainingTimeMaterials;
+    private Transform trainingSky;
+    private Quaternion trainingSkyRotation;
+    private ParticleSystem[] trainingWeather;
+    internal IReadOnlyDictionary<string, string> TrainingBackgroundTextures { private get; set; }
+    internal StoryTrainingFlash TrainingFlash { private get; set; }
+    internal GachaPreviewAudio TrainingAmbience { private get; set; }
+    private StoryTrainingMotions storyTrainingMotions;
+    private Color? trainingLightProbeColor;
+    private GachaEnvironment.LightmapColors? trainingLightmap;
+    private bool isOrdinaryStoryTraining;
+    private float? storyEndTime;
+    private Light trainingSun;
+
+    internal void LoadStoryCut(string path, StoryTimelineTypes.SerializableContext context, int? worksheet, GameObject trainingBackground,
+        StoryTrainingMotions trainingMotions, TrainingEnvParam trainingEnvironment, Light storySun,
+        StoryValentine gift = null, LiveCharacterLoadData model = null,
+        IReadOnlyDictionary<int, LiveCharacterLoadData> trainingModels = null, GameObject sky = null)
+    {
+        valentine = gift;
+        storyTrainingBackground = trainingBackground;
+        storyTrainingSky = sky;
+        trainingScene = TrainingAssets != null ? trainingEnvironment : null;
+        storyTrainingMotions = trainingMotions;
+        trainingLightProbeColor = gift?.ProbeColor ?? trainingEnvironment?.DirectionalLightParam?.LightProbeColor;
+        trainingLightmap = trainingEnvironment?.GlobalLightMapParam is { } lightmap
+            ? GachaEnvironment.LightmapColors.From(lightmap) : null;
+        isOrdinaryStoryTraining = worksheet.HasValue;
+        trainingSun = isOrdinaryStoryTraining || gift != null ? storySun : null;
+        loader.LoadStoryCut(path, context, root, worksheet, model, trainingModels, trainingBackground != null,
+            TrainingPreview != null, trainingMotions?.Attachments, trainingMotions?.SetMembers);
+        // Training sheets with an explicit probe set it on frame zero, independently
+        // of the directional light's enable, angle and color flags.
+        if (TrainingPreview != null)
+            foreach (var key in Keys(loader.Cuts[0].Sheet._environment?._lightKeys))
+                if (key._frame == 0 && key._probeColor?._isValid == true)
+                    trainingLightProbeColor = key._probeColor._value;
+        storyEndTime = loader.Cuts[0].Data.StoryEndTime;
+        if (gift != null)
+        {
+            SetOrthoBackgroundActive(true);
+            gift.Bind(loader.Cuts[0], orthoBackgroundCamera.transform, OrthoBackgroundLayer, DefaultBackgroundOrthoSize);
+        }
+        NextCut();
+        if (model != null) PrepareEffectSeeking();
+        if (worksheet.HasValue)
+        {
+            var sound = trainingMotions?.IsSet == true ? trainingMotions.SetSound : UmaDatabaseController.Instance.ReadTrainingSound(context);
+            if (sound.HasValue && !string.IsNullOrEmpty(sound.Value.Cue))
+            {
+                trainingSoundKey = sound.Value.Sheet + "/" + sound.Value.Cue;
+                audio.PlayTrainingSound(sound.Value.Sheet, sound.Value.Cue, trainingMotions?.Selector,
+                    required: TrainingPreview != null);
+            }
+        }
+    }
+
     internal GachaCutInPlayer CreateTimingProbe(RenderTexture target, ReplayResources resources)
     {
         if (supportOptions != null || cards.Count != 1 || Current.Name != CharacterCommentCut)
@@ -397,7 +553,35 @@ internal sealed partial class GachaCutInPlayer : IDisposable
 
     private bool seekable;
 
-    private void PrepareEffectSeeking()
+    internal void SetupTrainingWeather(GameObject prefab, CourseWeatherData data)
+    {
+        // Standalone preview supplies RaceInfo's weather and a repeatable seed locally.
+        int seed = TrainingPreview.CommandId * 1000 + TrainingPreview.SubId;
+        int weather = TrainingPreview.Weather;
+        var rotation = data.LotteryEuler(weather, camera.aspect > 1f, seed);
+        // Use TrainingBg.SetupMotivationWeatherEffect's camera mount. The paddock
+        // stage origin can be over 80 m outside a moving training shot.
+        var effect = InstantiateVisual(prefab, camera.transform);
+        var offset = weather == 4 ? new Vector3(.13f, -.71f, 1.3f) : Vector3.zero;
+        effect.transform.SetLocalPositionAndRotation(offset, Quaternion.identity);
+        effect.SetActive(true);
+        trainingWeather = effect.GetComponentsInChildren<ParticleSystem>();
+        if (trainingWeather.Length == 0)
+            throw new InvalidDataException("Missing training weather particles: " + prefab.name);
+        float gravity = TimelineParticlePhysics.GravityModifierScale(Physics.gravity);
+        for (int i = 0; i < trainingWeather.Length; ++i)
+        {
+            var particle = trainingWeather[i];
+            particle.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            particle.transform.localRotation = rotation;
+            var main = particle.main;
+            main.playOnAwake = false;
+            TimelineParticlePhysics.ScaleGravityModifier(main, gravity);
+            if (particle.useAutoRandomSeed) particle.randomSeed = (uint)(seed + i);
+        }
+    }
+
+    internal void PrepareEffectSeeking()
     {
         foreach (var effect in effects)
         {
@@ -463,9 +647,57 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         jumpFrame = state.JumpFrame;
         title = state.Title;
         previousCommentKey = state.CommentKey;
+        SeekFrame(state.Frame, state.Time);
+        if (state.Flash != null)
+            flash?.RestorePlayback(state.Flash);
+        audio.RestorePlayback(state.Audio);
+        SetEffectAnimatorsPaused(waitForTap || waitForVoice || waitForCommentExit);
+    }
+
+    internal void SeekCommercial(float targetTime)
+    {
+        // The CM has a single sheet. Its Flash and sound commands are handled
+        // by StoryCommercial, so only the CutIn tracks need restoring here.
+        SeekFrame(Mathf.FloorToInt(targetTime * FramesPerSecond + .0001f), targetTime);
+    }
+
+    internal float StoryWaitTime => Current.Events.Where(pair => pair.Value.Any(entry => entry.eventId == 7))
+        .Min(pair => pair.Key) / FramesPerSecond;
+
+    internal void SeekBloom(float targetTime, bool waiting)
+    {
+        waitForTap = waiting;
+        SetEffectAnimatorsPaused(false);
+        SeekCommercial(targetTime);
+    }
+
+    internal void PlayTrainingMusic(string sheet)
+    {
+        trainingMusic = true;
+        audio.PlayCampaignMusic(sheet + "_preview", true, sheet);
+    }
+
+    internal void SeekStoryCut(float targetTime)
+    {
+        SeekCommercial(targetTime);
+        if (isOrdinaryStoryTraining)
+        {
+            if (trainingSoundKey != null) audio.SeekEffect(trainingSoundKey, targetTime, TrainingPreview != null);
+            if (trainingMusic) audio.SeekMusic(targetTime);
+            if (TrainingPreview != null) audio.SeekTrainingKeys(targetTime, FramesPerSecond);
+            return;
+        }
+        // All seven poster sheets have one continuous effect starting at frame zero.
+        if (Current.Sounds.TryGetValue(0, out var keys))
+            foreach (var key in keys)
+                if (key._seData?._play == true) audio.SeekEffect(key._seData._id, targetTime);
+    }
+
+    private void SeekFrame(int frame, float targetTime)
+    {
         shake = null;
         foreach (var entry in Current.Events.OrderBy(pair => pair.Key))
-            if (entry.Key <= state.Frame)
+            if (entry.Key <= frame)
                 foreach (var command in entry.Value)
                     if (command.eventId == 1)
                     {
@@ -478,6 +710,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             binding.RestoreParts(release: false);
             binding.RestoreWind();
             binding.RestoreColors(release: false);
+            if (TrainingPreview != null && trainingLightProbeColor.HasValue)
+                binding.ApplyProbeColor(trainingLightProbeColor.Value, characterProperties);
             binding.RestoreCharacterControls(release: false);
             binding.PreviousCharacter = null;
             binding.PreviousMotion = null;
@@ -506,14 +740,50 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             SimulateEffectParticles(effect, 0f, true);
         }
         time = 0f;
-        lastFrame = state.Frame;
-        SampleTo(state.Time, true);
+        lastFrame = frame;
+        SampleTo(targetTime, true);
         foreach (var binding in cast.Values)
             binding.Actor.ResetDynamicBone();
-        if (state.Flash != null)
-            flash?.RestorePlayback(state.Flash);
-        audio.RestorePlayback(state.Audio);
-        SetEffectAnimatorsPaused(waitForTap || waitForVoice || waitForCommentExit);
+    }
+
+    internal void PlayGiftEffect(string cue) => audio.PlayTrainingSound(ValentineGift.Effects, cue);
+    internal void TickGiftAudio(float delta) => audio.Tick(delta);
+    internal float StoryEndTime => storyEndTime.Value;
+    internal float StoryTime => time;
+    internal PostImageEffectFeature.Parameter StoryPostEffects => post;
+
+    internal IEnumerable<(int Frame, string Command)> StoryCommands()
+    {
+        foreach (var pair in Current.Events.OrderBy(pair => pair.Key))
+            foreach (var entry in pair.Value)
+                if (entry.eventId == 99) yield return (pair.Key, Read<CommandEvent>(entry).StringParam);
+    }
+
+    internal float StoryCommandTime(string command)
+    {
+        foreach (var pair in Current.Events)
+            if (pair.Value.Any(entry => entry.eventId == 99 && Read<CommandEvent>(entry).StringParam == command))
+                return pair.Key / FramesPerSecond;
+        throw new InvalidDataException("Missing CutIn command: " + command);
+    }
+
+    internal float SkipStoryToEnd()
+    {
+        float end = storyEndTime.Value;
+        SkipStoryToTime(end);
+        return end;
+    }
+
+    internal void SkipStoryToTime(float targetTime)
+    {
+        if (Finished) return;
+        float target = Mathf.Clamp(targetTime, 0f, storyEndTime.Value);
+        while (!Finished && time < target)
+        {
+            float previous = time;
+            Tick(Mathf.Min(1f / FramesPerSecond, target - time));
+            if (time <= previous) break;
+        }
     }
 
     public void Tick(float deltaTime)
@@ -561,9 +831,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                     targetTime = Mathf.Lerp(tail, marker, Mathf.InverseLerp(tail, end, gatePanPosition)) / FramesPerSecond;
             }
         }
-        SampleTo(Mathf.Min(targetTime, Current.Data._timeLength), false);
-        if (!waitForTap && !waitForVoice && time >= Current.Data._timeLength)
+        float endTime = storyEndTime ?? Current.Data._timeLength;
+        SampleTo(Mathf.Min(targetTime, endTime), false);
+        if (!waitForTap && !waitForVoice && time >= endTime)
+        {
+            if (storyEndTime.HasValue) RenderFrame(camera.targetTexture);
             NextCut();
+        }
     }
 
     public void Advance()
@@ -635,6 +909,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         ClearSeekMaterials();
         ClearEffectMaterials();
         ClearBackgroundTimeMaterials();
+        trainingWeather = null;
+        trainingSky = null;
         ResetPostEffects();
         post.Aura.AuraParamDic.Clear();
         environment.Clear();
@@ -676,6 +952,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             binding.Actor.gameObject.SetActive(false);
         }
         cast.Clear();
+        depthOrder.Clear();
         if (course)
             course.SetActive(false);
         chapter = targetChapter ?? chapter + 1;
@@ -719,6 +996,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         {
             flash?.Dispose();
             flash = loader.LoadTextEffects(camera, ActiveDraw);
+            flash?.SetCommentVisible(subtitlesVisible);
             flashResultIndex = cut.ResultIndex;
         }
         cutRoot = new GameObject(cut.Name).transform;
@@ -727,6 +1005,10 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (maskCamera != null)
             camera.cullingMask |= 1 << GachaMaskCamera.OverlayLayer;
         backgrounds.Clear();
+        trainingStageTrack = null;
+        trainingMirrorDefaults.Clear();
+        trainingVisibility.Clear();
+        waterSurfaces.Clear();
         backgroundAnchors.Clear();
         effects.Clear();
         effectAnchors.Clear();
@@ -746,7 +1028,39 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         time = 0f;
 
         bool hasCourse = false;
-        foreach (var track in cut.Sheet._bgList ?? Array.Empty<BackgroundGroup>())
+        GameObject trainingStage = null;
+        if (storyTrainingBackground)
+        {
+            var stageOffset = new GameObject("Training background offset").transform;
+            stageOffset.SetParent(cutRoot, false);
+            stageOffset.SetLocalPositionAndRotation(cut.Data._backgroundPosOffset, Quaternion.Euler(cut.Data._backgroundRotationOffset));
+            GameObject AddPart(GameObject prefab)
+            {
+                var part = InstantiateVisual(prefab, stageOffset);
+                if (trainingScene) trainingScene.BindStage(part, TrainingAssets, ownedBackgroundTimeMaterials);
+                part.SetActive(true);
+                return part;
+            }
+            trainingStage = AddPart(storyTrainingBackground);
+            if (trainingScene && trainingScene.MiddlePrefabPath() is string middle)
+                AddPart(TrainingAssets.Load<GameObject>(middle));
+            if (storyTrainingSky)
+            {
+                trainingSky = AddPart(storyTrainingSky).transform;
+                trainingSkyRotation = trainingSky.localRotation;
+            }
+            // TrainingBg updates the whole stage even when there is no background key.
+            if (trainingScene)
+            {
+                trainingStage = stageOffset.gameObject;
+                trainingTimeMaterials = BindBackgroundTimeMaterials(stageOffset.GetComponentsInChildren<MeshRenderer>(true));
+            }
+        }
+        var backgroundGroups = cut.Sheet._bgList ?? Array.Empty<BackgroundGroup>();
+        bool needsTrainingDepth = isOrdinaryStoryTraining && trainingStage &&
+            (backgroundGroups.Length == 0 || backgroundGroups.Any(group => !group._keys?._prefab)) &&
+            trainingStage.GetComponentInChildren<NeedCameraDepthTextureForDrawObjects>(true);
+        foreach (var track in backgroundGroups)
         {
             if (Keys(track._keys).Length == 0)
                 continue;
@@ -754,6 +1068,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             bool useCourse = track._name == Course;
             if (support != null && track._keys._loadedType == 1)
                 instance = support.FindBackground(track._keys._positionIndex);
+            else if (trainingStage && UsesTrainingStage(track, TrainingPreview != null))
+                instance = trainingStage;
             else if (loader.BackgroundPrefab(track) is GameObject prefab && prefab)
             {
                 instance = useCourse ? course : InstantiateVisual(prefab, cutRoot);
@@ -766,6 +1082,12 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 continue;
             if (!instance)
                 continue;
+            if (TrainingBackgroundTextures != null)
+                foreach (string material in Keys(track._keys).Where(k => k.IsLoadExternalTexture)
+                    .Select(k => k.ExternalTextureMateralName).Distinct())
+                    BindTrainingTexture(instance, material, TrainingBackgroundTextures[material]);
+            if (isOrdinaryStoryTraining && track._keys._prefab && instance.TryGetComponent<Gallop.CutIn.CutInBgModel>(out var bgModel))
+                needsTrainingDepth |= bgModel.GetComponentInChildren<NeedCameraDepthTextureForDrawObjects>(true) != null;
             if (cut.Cast == Cast.Opening)
             {
                 var normalDoor = instance.transform.Find("door_normal");
@@ -798,18 +1120,24 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 }
 
                 if (cut.Unique && !useCourse)
-                    BindBackgroundTimeMaterials(background);
+                    background.BackgroundTimeMaterials = BindBackgroundTimeMaterials(background.Renderers);
                 if (background.Keys.Any(key => key.GrassList is { Length: > 0 }))
                     background.GrassMaterials = background.Renderers.SelectMany(renderer =>
                         renderer.sharedMaterials.Select((material, slot) => (renderer, slot, material)))
                         .Where(binding => binding.material && binding.material.HasProperty(GrassWindParamId)).ToArray();
             }
+            if (TrainingPreview != null && instance == trainingStage)
+                BindTrainingStage(background);
             backgrounds.Add(background);
+            waterSurfaces.AddRange(background.Water);
             if (track.SearchId != null)
                 backgroundAnchors.TryAdd(track.SearchId, instance.transform);
             hasCourse |= useCourse;
         }
+        if (trainingStage && !backgrounds.Any(background => background.Instance == trainingStage))
+            waterSurfaces.AddRange(trainingStage.GetComponentsInChildren<PoolWater>(true));
         BindActors(cut, hasCourse);
+        waterActors = waterSurfaces.Count == 0 ? null : cast.Values.SelectMany(actor => actor.Renderers).ToArray();
         foreach (var (_, mini, _) in cut.MiniCast)
             mini.gameObject.SetActive(true);
         var backgroundObjects = backgrounds.Select(bg => bg.Instance).ToArray();
@@ -818,10 +1146,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (cut.Sheet.CharaPropList is { Length: > 0 })
             props = new GachaCutInProps(cutRoot, camera.transform, FindBackgroundAnchor,
                 slot => cast.TryGetValue(slot, out var actor) ? actor.Actor.transform : null,
-                cut.Sheet.CharaPropList, loader.LoadProp,
-                cut.Unique && supportOptions == null
+                cut.Sheet.CharaPropList, valentine != null ? valentine.LoadProp : loader.LoadProp,
+                (cut.Unique || valentine != null) && supportOptions == null
                     ? slot => cast.TryGetValue(slot, out var actor) ? actor.Actor.Position : null
                     : null, ColorCorrectionExemptLayer);
+        if (TrainingPreview != null && props != null)
+            foreach (var prop in props.Instances)
+                RefreshSkinningOnRender(prop);
         if (cut.Unique && cut.Sheet.SupportCardList is { Length: > 0 } sceneCardGroups)
             sceneCards = loader.LoadSceneCards(cutRoot, sceneCardGroups, cast.Values.Select(actor => actor.Actor.CharaEntry.Id));
         monitorCamera = GachaMonitorCamera.Create(camera, cutRoot, cut.Sheet._monitorCameraList,
@@ -829,10 +1160,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (monitorCamera != null)
             camera.cullingMask |= 1 << GachaMaskCamera.OverlayLayer;
         environment.SetTrack(cut.Sheet, cutRoot, backgroundObjects, maskCamera?.Camera, monitorCamera?.Camera);
+        if (TrainingPreview != null && trainingScene && trainingScene.GlobalDirtParam is { } dirt)
+            environment.SetDirtColors(dirt.DirtColor, dirt.DirtRimSpecularColor, dirt.DirtToonColor);
 
         foreach (var track in cut.Sheet._effectList ?? Array.Empty<EffectGroup>())
         {
-            if (Keys(track._keys).Length == 0 || track._keys.IsFlash)
+            if (Keys(track._keys).Length == 0 || track._keys.IsFlash ||
+                TrainingPreview != null && storyTrainingMotions.HideEffect(track._keys))
                 continue;
             var prefab = loader.EffectPrefab(track);
             if (!prefab)
@@ -842,6 +1176,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             if (hasCourse && prefab.name == CourseSkyEffect)
                 continue;
             var visual = new VisualTrack<EffectKey>(InstantiateVisual(prefab, cutRoot), Keys(track._keys));
+            if (TrainingPreview != null)
+                KeepTrainingParticleSeeds(visual.Particles);
             foreach (var supporter in visual.TrailCustomData)
             {
                 int rendererIndex = Array.IndexOf(visual.Renderers, supporter.GetComponent<ParticleSystemRenderer>());
@@ -873,6 +1209,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (cut.GateAlreadyOpen)
             gates[cut.ResultIndex].Open(loader.OpenedGateClip);
         SampleTo(cut.StartFrame / FramesPerSecond, cut.StartFrame != 0);
+        if (isOrdinaryStoryTraining)
+            camera.GetUniversalAdditionalCameraData().requiresDepthTexture = needsTrainingDepth;
         if (cut.Cast == Cast.Lineup)
             foreach (var actor in cast)
                 lineupPositions[actor.Key] = actor.Value.Actor.transform.localPosition;
@@ -894,6 +1232,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         {
             flash?.Dispose();
             flash = loader.LoadTextEffects(camera, ActiveDraw);
+            flash?.SetCommentVisible(subtitlesVisible);
             flashResultIndex = Current.ResultIndex;
         }
         if (Current.Unique)
@@ -903,6 +1242,11 @@ internal sealed partial class GachaCutInPlayer : IDisposable
 
     private void BindActors(Cut cut, bool hasCourse)
     {
+        if (cut.Cast == Cast.Story)
+        {
+            foreach (var actor in cut.FixedCast) BindActor(actor.Key, actor.Value, Vector3.zero);
+            return;
+        }
         if (cut.Cast == Cast.Opening)
         {
             BindActor(cut.ActorSlot, loader.OpeningActor, Vector3.zero);
@@ -937,11 +1281,19 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     {
         if (!actorPlayback.TryGetValue(actor, out var binding))
         {
-            binding = new ActorPlayback(actor, root, loader);
+            binding = new ActorPlayback(actor, root, loader, Current.SortCastByDepth);
             actorPlayback.Add(actor, binding);
         }
-        var track = Current.Sheet._characterList[slot];
-        binding.Reset(offset, track, supportOptions == null && Current.Unique);
+        var track = Current.ActorTrack(slot);
+        binding.Reset(offset, track, supportOptions == null && Current.Unique, trainingLightProbeColor);
+        if (TrainingFootPrefab)
+            binding.FootSmoke = new TrainingFootSmoke(TrainingFootPrefab, actor.transform,
+                track._characterFootSmokeKeys?.SelectMany(k => Keys(k)).OrderBy(k => k._frame).ToArray()
+                    ?? Array.Empty<FootSmokeKey>(), trainingLightProbeColor);
+        var keys = track._characterKeys;
+        binding.ShoesEnabled = !keys._isForceDisableTransformOffset;
+        binding.ForcedHeight = binding.ShoesEnabled && keys._isForceTransformOffset
+            ? loader.ForcedHipOffset(actor.LiveMasterDressId) : null;
         binding.Shadow = loader.CreateCharacterShadow(actor, track);
         binding.HasDirt = Keys(track.CharacterDirtKeyArray?.FirstOrDefault()).Length > 0;
         if (binding.HasDirt && actor.LiveDirtBindings == null)
@@ -1011,10 +1363,15 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             if (sounds != null)
                 foreach (var sound in sounds)
                 {
-                    audio.Apply(sound, seeking && next != targetFrame);
+                    if (TrainingPreview != null)
+                        audio.ApplyTraining(sound, TrainingPreview, seeking, TrainingAmbience, storyTrainingMotions);
+                    else
+                        audio.Apply(sound, seeking && next != targetFrame);
                     if ((!seeking || next == targetFrame) && sound._voiceData?._enable == true)
                     {
-                        if (sound._voiceData._play && sound._voiceData._type == 1)
+                        if (sound._voiceData._play && sound._voiceData._type == 801 && valentine != null)
+                            valentine.PlayVoice(audio);
+                        else if (sound._voiceData._play && sound._voiceData._type == 1)
                         {
                             if (ActiveDraw is Draw draw)
                                 audio.PlayVoice(draw.Card);
@@ -1037,6 +1394,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             }
         }
 
+        bool restartWeather = seeking || time == 0f;
         float elapsed = Mathf.Max(0f, targetTime - time);
         time = targetTime;
         if (timingOnly)
@@ -1045,10 +1403,24 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             return;
         }
         foreach (var bound in cast)
-            SampleActor(bound.Key, bound.Value, Current.Sheet._characterList[bound.Key], seeking ? 0f : elapsed);
+            SampleActor(bound.Key, bound.Value, Current.ActorTrack(bound.Key), seeking ? 0f : elapsed, seeking);
         foreach (var (track, mini, _) in Current.MiniCast)
             SampleMiniActor(mini, track, elapsed);
         SampleCamera();
+        if (Current.SortCastByDepth)
+        {
+            depthOrder.Clear();
+            var view = camera.worldToCameraMatrix;
+            foreach (var binding in cast.Values)
+            {
+                var head = binding.Actor.HeadBone;
+                if (head && binding.Actor.gameObject.activeSelf)
+                    depthOrder.Add((binding, view.MultiplyPoint(head.transform.position).z));
+            }
+            depthOrder.Sort((a, b) => LiveModelRenderQueue.CompareDepth(a.depth, b.depth));
+            for (int order = 0; order < depthOrder.Count; order++)
+                depthOrder[order].binding.SetDrawOrder(order);
+        }
         foreach (var binding in cast.Values)
             binding.ApplyModelGradient(camera, characterProperties);
         maskCamera?.Sample(lastFrame);
@@ -1058,6 +1430,14 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         SamplePostEffects();
         SampleActorColorLayers();
         bool hasOrthoBackground = SampleBackgrounds();
+        if (trainingTimeMaterials != null)
+            foreach (var material in trainingTimeMaterials)
+                material.SetFloat(BackgroundTimeId, time);
+        if (trainingSky && trainingScene)
+            trainingSky.localRotation = trainingSkyRotation * Quaternion.Euler(0f, trainingScene.skydomeRotationAngle * time, 0f);
+        if (trainingWeather != null && (restartWeather || elapsed > 0f))
+            foreach (var particle in trainingWeather)
+                particle.Simulate(restartWeather ? time : elapsed, false, restartWeather, false);
         audience?.Sample(lastFrame, time * FramesPerSecond);
         props?.SampleBeforeEffects(lastFrame, time, GetActorLight);
         sceneCards?.Sample(lastFrame);
@@ -1090,14 +1470,25 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 shakeFrame = frame;
                 break;
             case 3:
+            case 11 when TrainingPreview != null:
+                // JP training sheets target the whole cast. Event 3 resets first,
+                // while 11 keeps the current spring history. Both reserve one warm-up.
                 foreach (var binding in cast.Values)
-                    binding.Actor.ResetDynamicBone();
+                {
+                    if (entry.eventId == 3)
+                        binding.Actor.ResetDynamicBone();
+                    if (TrainingPreview != null)
+                        binding.Actor.LiveCySpringController?.ReserveWarmingUpCySpring(1f);
+                }
                 break;
             case 7:
-                waitForTap = true;
+                // Onsen schedule waits for the host's dialogue overlay. The
+                // standalone preview has no dialogue and advances automatically.
+                if (storyTrainingMotions?.IsSet != true) waitForTap = true;
                 break;
             case 8:
-                jumpFrame = Read<JumpEvent>(entry).JumpFrame;
+                // Set timelines can declare the skip marker without a jump target.
+                jumpFrame = string.IsNullOrEmpty(entry.serializedParamter) ? -1 : Read<JumpEvent>(entry).JumpFrame;
                 break;
             case 9:
                 ApplyGateEvent(Read<GateEvent>(entry), frame, playTransient);
@@ -1180,28 +1571,61 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         }
     }
 
-    private void SampleActor(int slot, ActorPlayback binding, CharacterTrack track, float deltaTime)
+    private void SampleActor(int slot, ActorPlayback binding, CharacterTrack track, float deltaTime, bool seeking)
     {
         var actor = binding.Actor;
+        binding.Shoes.Restore();
         var transformKeys = Keys(track._characterKeys);
         var transformKey = CurrentKey(transformKeys, lastFrame);
-        actor.gameObject.SetActive(transformKey?._visible == true);
+        // Key overrides take priority over the group, even on a hide key.
+        // Resolve before the visibility return so re-entry uses the correct cloth.
+        if (transformKey != null)
+        {
+            var category = transformKey.IsUseClothCategoryOverride
+                ? transformKey._overrideClothCategory : track._characterKeys.ClothOverride;
+            if (category != actor.CutInClothCategory)
+                loader.ApplyCloth(actor, category);
+        }
+        actor.gameObject.SetActive(transformKey?._visible == true ||
+            TrainingPreview != null && StoryTrainingMotions.MotionOnly(track));
+        if (track.Palettes != null && actor.gameObject.activeSelf)
+            for (int i = track.Palettes.Length - 1; i >= 0; --i)
+                if (track.Palettes[i]._frame <= lastFrame)
+                {
+                    actor.ChangeAudienceColors(track.Colors[i]);
+                    break;
+                }
         binding.SampleAura(lastFrame, actor.gameObject.activeSelf);
         bool atClosedGate = Current.Cast == Cast.Lineup || Current.UpgradesGate ||
             Current.Name.StartsWith("gac_chr_gate_out", StringComparison.Ordinal) &&
             (slot != Current.ActorSlot || gates[Current.ResultIndex].OpeningFrame < 0);
         var motion = CurrentKey(Keys(track._characterMotionKeys), lastFrame);
+        if (motion != null && storyTrainingMotions != null && storyTrainingMotions.Actors.TryGetValue((slot, motion._frame), out var resolved))
+            motion = resolved;
+        if (valentine != null && motion != null) motion = valentine.Motion(motion);
         float elapsed = atClosedGate || motion == null ? 0f : RelativeTime(motion);
         bool sampleAuthoredScale = supportOptions == null && Current.Unique;
         if (!actor.gameObject.activeSelf)
         {
-            if (sampleAuthoredScale && transformKey != null && motion != null)
+            // A prop can stay visible across the actor's hide key (107051).
+            // Its locator still follows the authored body and position clips.
+            bool propTarget = TrainingPreview != null && motion != null && motion._bodyClip &&
+                Current.Sheet.CharaPropList?.Any(g => g?._keys?.AttachCharacterIndex == slot) == true;
+            if (propTarget)
+            {
+                var clip = motion._bodyClip;
+                actor.ResetBodyPose();
+                clip.SampleAnimation(actor.gameObject, clip.length * NormalizedClipTime(clip, elapsed,
+                    motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, motion._loop));
+            }
+            if ((sampleAuthoredScale || propTarget) && transformKey != null && motion != null)
             {
                 // JP updates the locator's model target even when the actor is hidden.
                 // DOF samples that model root, including for a hidden slot.
                 actor.transform.SetLocalPositionAndRotation(binding.Offset, Quaternion.identity);
                 UpdateActorModelScale(binding, track, transformKey, sampleAuthoredScale);
                 SampleActorPlacement(binding, transformKey, motion, elapsed);
+                if (propTarget) actor.Position.localScale = Vector3.one * binding.ModelScale;
             }
             return;
         }
@@ -1210,12 +1634,29 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         binding.HeadExpressions?.Restore();
         binding.RestoreAdditiveFaceBase();
         binding.Shading?.Sample(lastFrame, time);
-        if (transformKey != binding.PreviousCharacter)
+        if (transformKey != null && transformKey != binding.PreviousCharacter)
         {
             foreach (var springKey in transformKeys)
                 if (springKey._frame <= lastFrame &&
                     (binding.PreviousCharacter == null || springKey._frame > binding.PreviousCharacter._frame))
+                {
                     SetSpringChains(binding, springKey, restoring: false);
+                    if (springKey._pauseCySpring || springKey._resumeCySpring)
+                    {
+                        // JP checks the authored ID first, then dispatches to the helper's
+                        // independent model-ID list. Empty lists are not wildcards.
+                        var group = track._characterKeys;
+                        int actorId = actor.CharaEntry.Id;
+                        int selected = group._characterType == 5 && group.IsRandom ? actorId : group._selectCharaId;
+                        bool helperTarget = loader.IsSpringTarget(actorId);
+                        if (springKey._pauseCySpring && (helperTarget ||
+                            springKey._targetPauseCySpringCharaIdList?.Contains(selected) == true))
+                            binding.SetSpringPaused(true);
+                        if (springKey._resumeCySpring && (helperTarget ||
+                            springKey._targetResumeCySpringCharaIdList?.Contains(selected) == true))
+                            binding.SetSpringPaused(false);
+                    }
+                }
             if (actor.LiveCySpringController is { } spring)
             {
                 spring.IsAffectOwnerRotation = transformKey._isAffectOwnerRotation;
@@ -1232,15 +1673,21 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             binding.PreviousCharacter = transformKey;
         }
 
+        void ApplyShoes()
+        {
+            if (binding.ShoesEnabled && actor.Position.position.y <= actor.transform.position.y)
+                binding.Shoes.Apply(binding.ForcedHeight);
+        }
         if (motion == null)
         {
+            ApplyShoes();
             ApplyCharacterEmissiveColor(binding, SampleCharacterEmissiveColor(binding, transformKeys, transformKey));
             binding.SampleParts(lastFrame);
             binding.Shadow?.Sample(lastFrame, 0f);
             binding.SampleWind(track, lastFrame);
             binding.SampleSweat(track, lastFrame);
             if (!atClosedGate)
-                actor.StepGachaPhysics(deltaTime);
+                actor.StepPlaybackPhysics(deltaTime);
             binding.SampleExpressions();
             return;
         }
@@ -1255,7 +1702,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         {
             if (motion._isResetCyspring && actor.OverrideController["clip_2"] != body)
             {
-                // JP SetCutInHelperCharaTypeMotion reserves one second of warm-up on a body clip change.
+                // SingleModeTrainingCutInHelper.OnTimelineCharacterMotionChange (0x539A40D)
+                // and SetCutInHelperCharaTypeMotion reserve one second on a body clip change.
                 // Apply it after sampling the new pose; a direct reset exposes unsettled cloth at cuts.
                 if (actor.LiveCySpringController is { } spring)
                     spring.ReserveWarmingUpCySpring(1f);
@@ -1269,15 +1717,22 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             bodyAnimator.SetLayerWeight(2, 0f);
         }
 
+        if (binding.FootSmoke != null)
+            SampleFootSmoke(slot, binding, track, seeking);
         actor.transform.SetLocalPositionAndRotation(binding.Offset, Quaternion.identity);
         UpdateActorModelScale(binding, track, transformKey, sampleAuthoredScale);
-        PlaySample(bodyAnimator, body, "motion_2", 0, elapsed, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, motion._loop);
+        bool running = motion.RunTimeScale > 0f;
+        var blend = running ? Keys(track.CharacterMotionBlendKeyArray?.FirstOrDefault()) : null;
+        float bodyTime = running ? RunBodyTime(blend, motion, elapsed) : elapsed;
+        PlaySample(bodyAnimator, body, "motion_2", 0, bodyTime, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, running || motion._loop);
         bodyAnimator.Update(0f);
         SampleActorPlacement(binding, transformKey, motion, elapsed);
         if (!sampleAuthoredScale)
             actor.Position.localScale = Vector3.one * binding.ModelScale;
 
-        binding.SampleFace(face, ear, motion, elapsed);
+        if (running) SampleRunOffset(binding, blend);
+        ApplyShoes();
+        binding.SampleFace(face, ear, motion, elapsed, storyTrainingMotions?.IsPhotoPage == true);
         void ApplyFace() => actor.FaceDrivenKeyTarget.ProcessCutInLocator(ear ? motion._earClip : null);
         if (actor.LiveEyeHighlight != null)
         {
@@ -1286,7 +1741,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             actor.LiveEyeHighlight.SampleCutIn(time, deltaTime, facialTime,
                 motion != binding.PreviousMotion && motion.ResetEyeHighlightAnimation,
                 motion.IsEyeHighlightPlayTime, motion.IsNeedUpdateEyeHighlightFromTimeline,
-                ApplyFace, transformKey.IsEyePupli);
+                ApplyFace, transformKey?.IsEyePupli ?? true);
         }
         else
             ApplyFace();
@@ -1301,18 +1756,85 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         binding.SampleWind(track, lastFrame);
         binding.SampleSweat(track, lastFrame);
         if (!atClosedGate)
-            actor.StepGachaPhysics(deltaTime);
+            actor.StepPlaybackPhysics(deltaTime);
         actor.AdvanceShaderEffects(deltaTime);
         binding.SampleExpressions();
+    }
+
+    // World-space particles must start at the locator's position at emission,
+    // including steps crossed by a seek. Restore the current pose in SampleActor.
+    private void SampleFootSmoke(int slot, ActorPlayback binding, CharacterTrack track, bool seeking)
+    {
+        var smoke = binding.FootSmoke;
+        int target = Mathf.FloorToInt(time * PlaybackFrameRate + .0001f);
+        if (seeking || target < smoke.Step) smoke.Reset();
+        while (smoke.Step < target)
+        {
+            float sample = (smoke.Step + 1) / (float)PlaybackFrameRate;
+            int frame = Mathf.FloorToInt(sample * FramesPerSecond + .0001f);
+            var key = CurrentKey(smoke.Keys, frame);
+            var placement = CurrentKey(Keys(track._characterKeys), frame);
+            var source = CurrentKey(Keys(track._characterMotionKeys), frame);
+            if (placement?._visible != true || source == null)
+            {
+                smoke.Advance(null, 0f, false);
+                continue;
+            }
+            var motion = storyTrainingMotions.Actors[(slot, source._frame)];
+            float elapsed = Mathf.Max(0f, sample - source._frame / FramesPerSecond);
+            binding.Actor.transform.SetLocalPositionAndRotation(binding.Offset, Quaternion.identity);
+            SampleActorPlacement(binding, placement, motion, elapsed);
+            var body = motion._bodyClip;
+            float normalized = NormalizedClipTime(body, elapsed, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, motion._loop);
+            smoke.Advance(key, body ? Mathf.Repeat(normalized, 1f) * body.length : 0f, true);
+        }
+    }
+
+    // Integrate the short speed track from the body key so scrubbing and playback agree.
+    private static float RunBodyTime(CharacterMotionBlend[] keys, CharacterMotion motion, float elapsed)
+    {
+        if (keys.Length == 0) return elapsed * motion.RunTimeScale;
+        int start = motion._frame;
+        float end = start + elapsed * FramesPerSecond;
+        float ticks = 0f;
+        int index = 0;
+        for (int frame = start; frame < end; ++frame)
+        {
+            while (index + 1 < keys.Length && keys[index + 1]._frame <= frame) ++index;
+            var key = keys[index];
+            if (index + 1 == keys.Length)
+            {
+                ticks += key._motionSpeed * (end - frame);
+                break;
+            }
+            var next = keys[index + 1];
+            float weight = Interpolation.NativeWeightBetween(key, next, next._params, 0, frame, frame / FramesPerSecond);
+            ticks += Mathf.Lerp(key._motionSpeed, next._motionSpeed, weight) * Mathf.Min(1f, end - frame);
+        }
+        return ticks * motion.RunTimeScale / FramesPerSecond;
+    }
+
+    private void SampleRunOffset(ActorPlayback binding, CharacterMotionBlend[] keys)
+    {
+        var key = CurrentKey(keys, lastFrame);
+        if (key == null || !(key._isCancelX || key._isCancelY || key._isCancelZ)) return;
+        var next = keys.FirstOrDefault(k => k._frame > lastFrame) ?? key;
+        float weight = next == key ? 0f : Interpolation.NativeWeightBetween(key, next, next._params, 0, lastFrame, time);
+        var actor = binding.Actor;
+        var cancel = binding.RunOffset ??= new LiveTransformCanceler(actor.transform, () => binding.ModelScale) { Enabled = true };
+        cancel.UpdateParameters(key._cancelOffsetCheckTarget, target => target == 3 ? actor.HeadBone.transform : null,
+            key._isCancelX, key._isCancelY, key._isCancelZ, Mathf.Lerp(key._cancelRate, next._cancelRate, weight),
+            Vector3.Lerp(key._cancelFixPos, next._cancelFixPos, weight), key._isCancelScaleAveragePos);
+        cancel.ApplyPosition();
     }
 
     private static void SampleActorPlacement(ActorPlayback binding, CharacterKey key, CharacterMotion motion, float elapsed)
     {
         var actor = binding.Actor.transform;
         var locator = binding.SamplePositionLocator(motion, elapsed).transform;
-        if (key._usePosition) actor.localPosition = binding.Offset + key._pos;
-        if (key._useAddPos) actor.localPosition += key._addPos;
-        if (key._useRotation) actor.localRotation = Quaternion.Euler(key._rot);
+        if (key?._usePosition == true) actor.localPosition = binding.Offset + key._pos;
+        if (key?._useAddPos == true) actor.localPosition += key._addPos;
+        if (key?._useRotation == true) actor.localRotation = Quaternion.Euler(key._rot);
         if (motion._positionClip)
         {
             // JP applies the position locator in LateUpdate, after character keys.
@@ -1325,7 +1847,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     private void UpdateActorModelScale(ActorPlayback binding, CharacterTrack track, CharacterKey transformKey,
         bool sampleAuthoredScale)
     {
-        float heightRatio = transformKey._isEnableHeightScale ? transformKey._heightScale : 0f;
+        float heightRatio = transformKey?._isEnableHeightScale == true ? transformKey._heightScale : 0f;
         binding.ModelScale = Mathf.Lerp(1f, binding.Actor.BodyScale, heightRatio) * SampleCharacterScale(track);
         if (sampleAuthoredScale)
             binding.Actor.Position.localScale = Vector3.one * binding.ModelScale;
@@ -1573,20 +2095,22 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 MixColor(color.ToonDarkColor, next?.ToonDarkColor, new Color(.75f, .75f, .75f, 0f), blend));
             characterProperties.SetVector("_ToonBrightColor",
                 MixColor(color.ToonBrightColor, next?.ToonBrightColor, new Color(1f, 1f, 1f, 0f), blend));
-            characterProperties.SetColor("_RimColor", MixColor(color.RimColor, next?.RimColor, Color.clear, blend));
-            characterProperties.SetFloat("_RimStep", MixFloat(color.RimStep, next?.RimStep, 0f, blend));
-            characterProperties.SetFloat("_RimFeather", MixFloat(color.RimFeather, next?.RimFeather, 0f, blend));
-            characterProperties.SetFloat("_RimSpecRate", MixFloat(color.RimSpecRate, next?.RimSpecRate, 0f, blend));
+            Gallop.Live.Cutt.LiveCharacterColorBlock.WriteRim(characterProperties, false,
+                MixColor(color.RimColor, next?.RimColor, Color.clear, blend),
+                MixFloat(color.RimStep, next?.RimStep, 0f, blend),
+                MixFloat(color.RimFeather, next?.RimFeather, 0f, blend),
+                MixFloat(color.RimSpecRate, next?.RimSpecRate, 0f, blend),
+                MixFloat(color.RimHorizonOffset, next?.RimHorizonOffset, 0f, blend),
+                MixFloat(color.RimVerticalOffset, next?.RimVerticalOffset, 0f, blend));
             characterProperties.SetFloat("_RimShadowRate",
                 MixFloat(color.GlobalRimShadowRate, next?.GlobalRimShadowRate, 0f, blend));
-            characterProperties.SetFloat("_RimHorizonOffset", MixFloat(color.RimHorizonOffset, next?.RimHorizonOffset, 0f, blend));
-            characterProperties.SetFloat("_RimVerticalOffset", MixFloat(color.RimVerticalOffset, next?.RimVerticalOffset, 0f, blend));
-            characterProperties.SetFloat("_RimHorizonOffset2", MixFloat(color.RimHorizonOffset2, next?.RimHorizonOffset2, 0f, blend));
-            characterProperties.SetFloat("_RimVerticalOffset2", MixFloat(color.RimVerticalOffset2, next?.RimVerticalOffset2, 0f, blend));
-            characterProperties.SetColor("_RimColor2", MixColor(color.RimColor2, next?.RimColor2, Color.clear, blend));
-            characterProperties.SetFloat("_RimStep2", MixFloat(color.RimStep2, next?.RimStep2, 0f, blend));
-            characterProperties.SetFloat("_RimFeather2", MixFloat(color.RimFeather2, next?.RimFeather2, 0f, blend));
-            characterProperties.SetFloat("_RimSpecRate2", MixFloat(color.RimSpecRate2, next?.RimSpecRate2, 0f, blend));
+            Gallop.Live.Cutt.LiveCharacterColorBlock.WriteRim(characterProperties, true,
+                MixColor(color.RimColor2, next?.RimColor2, Color.clear, blend),
+                MixFloat(color.RimStep2, next?.RimStep2, 0f, blend),
+                MixFloat(color.RimFeather2, next?.RimFeather2, 0f, blend),
+                MixFloat(color.RimSpecRate2, next?.RimSpecRate2, 0f, blend),
+                MixFloat(color.RimHorizonOffset2, next?.RimHorizonOffset2, 0f, blend),
+                MixFloat(color.RimVerticalOffset2, next?.RimVerticalOffset2, 0f, blend));
             characterProperties.SetFloat("_RimShadowRate2", MixFloat(color.GlobalRimShadowRate2, next?.GlobalRimShadowRate2, 0f, blend));
             characterProperties.SetFloat("_OutlineWidth", .325f * outlineWidthPower);
             if (characterUnique)
@@ -1704,9 +2228,15 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     {
         if (!clip || clip.length <= 0f)
             return;
+        animator.Play(state, layer, NormalizedClipTime(clip, time, head, speed, loop));
+    }
+
+    private static float NormalizedClipTime(AnimationClip clip, float time, FloatValue head, FloatValue speed, bool loop)
+    {
+        if (!clip || clip.length <= 0f) return 0f;
         float position = time * (speed?.Or(1f) ?? 1f) + (head?.Or(0f) ?? 0f);
         float normalized = position / clip.length;
-        animator.Play(state, layer, loop ? Mathf.Repeat(normalized, 1f) : Mathf.Clamp01(normalized));
+        return loop ? Mathf.Repeat(normalized, 1f) : Mathf.Clamp01(normalized);
     }
 
     private float GetCameraCharacterScale(ActorPlayback binding) =>
@@ -1725,14 +2255,19 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             cameraData.CameraOpaqueTextureSizeRate = parameters?._cameraOpaqueTextureSizeRate?._value ?? 1f;
         }
         var motion = CurrentKey(Keys(sheet._cameraMotionKeys), motionFrame);
-        if (motion?._enable != true || !motion._clip)
+        if (motion?._enable != true)
+            return;
+        var cameraClip = motion._clip;
+        bool trainingCamera = storyTrainingMotions != null && !storyTrainingMotions.IsSet;
+        if (trainingCamera) storyTrainingMotions.Cameras.TryGetValue(motion._frame, out cameraClip);
+        if (!cameraClip)
             return;
         var motionTransform = cameraMotion.transform;
         if (previousCamera != motion)
         {
             motionTransform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             motionTransform.localScale = Vector3.one;
-            cameraController["clip_1"] = motion._clip;
+            cameraController["clip_1"] = cameraClip;
             previousCamera = motion;
         }
 
@@ -1741,22 +2276,33 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (uniqueCharacterCamera)
             elapsed -= motion._motionHeadTime;
         elapsed = Mathf.Max(0f, elapsed) * motion._playSpeed;
-        if (!uniqueCharacterCamera && motion._playLength > 0f)
+        if (!trainingCamera && !uniqueCharacterCamera && motion._playLength > 0f)
             elapsed = Mathf.Min(elapsed, motion._playLength);
         if (!uniqueCharacterCamera)
             elapsed += motion._motionHeadTime;
-        float normalizedTime = motion._clip.length > 0f ? elapsed / motion._clip.length : 0f;
+        float normalizedTime = cameraClip.length > 0f ? elapsed / cameraClip.length : 0f;
         cameraAnimator.Play("motion_1", 0, Mathf.Clamp01(normalizedTime));
         cameraAnimator.Update(0f);
         var target = CurrentKey(Keys(sheet._cameraTargetCharaKeys), lastFrame);
-        int targetSlot = target?._useTargetCharacter == true
+        bool mainAndSub = TrainingPreview != null && target?._isMainAndSubAverage == true;
+        int targetSlot = mainAndSub ? 0 : target?._useTargetCharacter == true
             ? target._targetCharacterId : sheet._cameraTargetCharaKeys?._targetCharacterId ?? -1;
         bool hasTarget = cast.TryGetValue(targetSlot, out var targetActor);
-        float scale = supportOptions == null && Current.Unique && target?._useTargetCharacter == true &&
-            target._individualScale && target._targetCharacterIndices is { Length: > 0 } scaleSlots
-            ? scaleSlots.Average(slot => cast.TryGetValue(slot, out var scaleActor)
-                ? GetCameraCharacterScale(scaleActor) : 1f)
-            : hasTarget ? GetCameraCharacterScale(targetActor) : 1f;
+        float scale = hasTarget ? GetCameraCharacterScale(targetActor) : 1f;
+        if (mainAndSub)
+        {
+            // JP GetCameraScale keeps the trainee as the follow target and
+            // only averages in the tallest companion when taller (106120).
+            float tallest = 0f;
+            foreach (var pair in cast)
+                if (pair.Key != 0) tallest = Mathf.Max(tallest, GetCameraCharacterScale(pair.Value));
+            if (tallest > scale) scale = (scale + tallest) * .5f;
+        }
+        else if (supportOptions == null && (Current.Unique || TrainingPreview != null) &&
+            target?._useTargetCharacter == true && target._individualScale &&
+            target._targetCharacterIndices is { Length: > 0 } scaleSlots)
+            scale = scaleSlots.Average(slot => cast.TryGetValue(slot, out var scaleActor)
+                ? GetCameraCharacterScale(scaleActor) : 1f);
         var offset = parameters?.PositionOffset?.OrZero ?? Vector3.zero;
         var rotation = Quaternion.Euler(parameters?.RotationOffset?.OrZero ?? Vector3.zero);
         if (shake != null && shake.time > 0f &&
@@ -1811,7 +2357,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     private void SampleCameraBackground(CameraBackgroundKey[] keys, bool hasOrthoBackground)
     {
         var current = CurrentKey(keys, lastFrame);
-        bool useBackgroundCamera = hasOrthoBackground || (supportOptions == null && current != null);
+        bool useBackgroundCamera = valentine != null || hasOrthoBackground || (supportOptions == null && current != null);
         SetOrthoBackgroundActive(useBackgroundCamera);
         var destination = useBackgroundCamera ? orthoBackgroundCamera : camera;
         destination.backgroundColor = defaultBackgroundColor;
@@ -2005,10 +2551,34 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         return null;
     }
 
-    private void BindBackgroundTimeMaterials(VisualTrack<BackgroundKey> track)
+    private void BindTrainingTexture(GameObject instance, string name, string path)
+    {
+        var texture = TrainingAssets.Load<Texture2D>(path);
+        Material copy = null;
+        foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true))
+        {
+            var slots = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < slots.Length; ++i)
+            {
+                if (!slots[i] || slots[i].name != name) continue;
+                if (!copy)
+                {
+                    copy = new Material(slots[i]) { name = name, mainTexture = texture };
+                    ownedBackgroundTimeMaterials.Add(copy);
+                }
+                slots[i] = copy;
+                changed = true;
+            }
+            if (changed) renderer.sharedMaterials = slots;
+        }
+        if (!copy) throw new InvalidOperationException($"Missing training material: {instance.name} / {name} / {path}");
+    }
+
+    private Material[] BindBackgroundTimeMaterials(IEnumerable<Renderer> renderers)
     {
         var timedMaterials = new List<Material>();
-        foreach (var renderer in track.Renderers)
+        foreach (var renderer in renderers)
         {
             if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || renderer.GetComponent<PoolWater>())
                 continue;
@@ -2034,14 +2604,63 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                     timedMaterials.Add(material);
             }
         }
-        track.BackgroundTimeMaterials = timedMaterials.ToArray();
+        return timedMaterials.ToArray();
     }
 
     private void ClearBackgroundTimeMaterials()
     {
+        trainingTimeMaterials = null;
         foreach (var material in ownedBackgroundTimeMaterials)
             Object.Destroy(material);
         ownedBackgroundTimeMaterials.Clear();
+    }
+
+    private void BindTrainingStage(VisualTrack<BackgroundKey> track)
+    {
+        trainingStageTrack = track;
+        foreach (var mirror in track.Mirrors)
+            trainingMirrorDefaults[mirror] = (mirror.MirrorClipPlaneOffset, mirror.MirrorReflectionRate);
+
+        // Child keys are sparse. A seek can skip the last change for just one node.
+        var changes = track.Keys.SelectMany(k => (k._childVisibilityArray ?? Array.Empty<ChildVisibility>())
+            .Where(c => c != null && !string.IsNullOrEmpty(c.GameObjectName))
+            .Select(c => (c.GameObjectName, k._frame, c.IsVisible)));
+        foreach (var group in changes.GroupBy(c => c.GameObjectName))
+        {
+            var node = FindNode(track.Instance.transform, group.Key);
+            if (node)
+                trainingVisibility.Add((node.gameObject, node.gameObject.activeSelf,
+                    group.Select(c => (c._frame, c.IsVisible)).ToArray()));
+        }
+    }
+
+    private void SampleTrainingStage(VisualTrack<BackgroundKey> track, BackgroundKey key)
+    {
+        // OnBackgroundUpdateKey drives the whole stage. Only a separate
+        // CutInBgModel gets activated or hidden by _visible.
+        if (key == null)
+        {
+            track.Instance.transform.SetLocalPositionAndRotation(track.LocalPosition, track.LocalRotation);
+            track.Instance.transform.localScale = track.LocalScale;
+        }
+        else
+        {
+            SampleBackgroundTransform(track, key, lastFrame, Current.Data);
+            if (track.Mirrors.Length > 0) SampleBackgroundMirrors(track, key, lastFrame);
+            if (track.Water.Length > 0) SampleBackgroundWater(track, key, lastFrame);
+        }
+        if (track.Previous != key || key == null)
+            foreach (var (node, initial, changes) in trainingVisibility)
+            {
+                bool visible = initial;
+                foreach (var change in changes)
+                {
+                    if (change.Frame > lastFrame) break;
+                    visible = change.Visible;
+                }
+                if (node.activeSelf != visible) node.SetActive(visible);
+            }
+        track.Previous = key;
     }
 
     private bool SampleBackgrounds()
@@ -2051,6 +2670,11 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         foreach (var track in backgrounds)
         {
             var key = CurrentKey(track.Keys, lastFrame);
+            if (track == trainingStageTrack)
+            {
+                SampleTrainingStage(track, key);
+                continue;
+            }
             if (sampleFrame.HasValue && key != null)
                 SampleBackgroundChildVisibility(track, key);
             if (key != null && track.BackgroundTimeMaterials != null)
@@ -2103,13 +2727,15 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         return hasOrthoBackground;
     }
 
-    private void SampleBackgroundTransform(VisualTrack<BackgroundKey> track, BackgroundKey key, int? sampleFrame)
+    private void SampleBackgroundTransform(VisualTrack<BackgroundKey> track, BackgroundKey key, int? sampleFrame,
+        Gallop.CutIn.Cutt.CutInTimelineData trainingData = null)
     {
         var transform = track.Instance.transform;
         GetBackgroundSpatialKeys(track.Keys, key, candidate => candidate._usePosition, 0, out var from, out var to);
         if (from != null)
-            transform.localPosition = Vector3.LerpUnclamped(from._pos, to?._pos ?? from._pos,
-                BackgroundWeight(from, to, 0, sampleFrame, time));
+            transform.localPosition = (trainingData ? trainingData._backgroundPosOffset : Vector3.zero) +
+                Vector3.LerpUnclamped(from._pos, to?._pos ?? from._pos,
+                    BackgroundWeight(from, to, 0, sampleFrame, time));
         else if (supportOptions == null)
             transform.localPosition = track.LocalPosition;
 
@@ -2120,7 +2746,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             var target = to?._rot ?? from._rot;
             float weight = BackgroundWeight(from, to, 1, sampleFrame);
             transform.localRotation = supportOptions == null
-                ? Quaternion.Euler(Vector3.LerpUnclamped(from._rot, target, weight))
+                ? Quaternion.Euler((trainingData ? trainingData._backgroundRotationOffset : Vector3.zero) +
+                    Vector3.LerpUnclamped(from._rot, target, weight))
                 : Quaternion.SlerpUnclamped(Quaternion.Euler(from._rot), Quaternion.Euler(target), weight);
         }
         else if (supportOptions == null)
@@ -2230,8 +2857,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     {
         // TimelineBackGroundData.AlterUpdateMirrorReflection uses separate
         // interpolation channels for the clip plane, rate and distortion.
-        var clip = SampleMirrorScalar(track.Keys, key, candidate => candidate.MirrorClipPlaneOffset, 6, sampleFrame);
-        var rate = SampleMirrorScalar(track.Keys, key, candidate => candidate.MirrorReflectionRate, 7, sampleFrame);
+        var clip = SampleMirrorScalar(track, key, candidate => candidate.MirrorClipPlaneOffset, 6, sampleFrame);
+        var rate = SampleMirrorScalar(track, key, candidate => candidate.MirrorReflectionRate, 7, sampleFrame);
         var distortionTile = SampleMirrorDistortion(track.Keys, key, candidate => candidate.MirrorDistortionTileOffset, 9, sampleFrame);
         var distortionPower = SampleMirrorDistortion(track.Keys, key, candidate => candidate.MirrorDistortionPower, 10, sampleFrame);
 
@@ -2239,8 +2866,12 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         {
             if (clip.HasValue)
                 mirror.MirrorClipPlaneOffset = clip.Value;
+            else if (track == trainingStageTrack)
+                mirror.MirrorClipPlaneOffset = trainingMirrorDefaults[mirror].Clip;
             if (rate.HasValue)
                 mirror.MirrorReflectionRate = rate.Value;
+            else if (track == trainingStageTrack && mirror.MirrorReflectionRate != trainingMirrorDefaults[mirror].Rate)
+                mirror.MirrorReflectionRate = trainingMirrorDefaults[mirror].Rate;
             // An unset distortion value selects the material default for this
             // shot. Clip-plane and rate keys retain their previous values.
             var tile = distortionTile ?? mirror.GetDefaultMirrorDistortionMapTileOffset();
@@ -2255,16 +2886,16 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         }
     }
 
-    private float? SampleMirrorScalar(BackgroundKey[] keys, BackgroundKey current,
+    private float? SampleMirrorScalar(VisualTrack<BackgroundKey> track, BackgroundKey current,
         Func<BackgroundKey, FloatValue> channelValue, int channel, float? sampleFrame)
     {
         bool UsesChannel(BackgroundKey key) => channelValue(key)?._isValid == true;
 
         BackgroundKey from, to;
-        if (sampleFrame.HasValue)
-            GetBackgroundSpatialKeys(keys, current, UsesChannel, channel, out from, out to);
+        if (sampleFrame.HasValue && track != trainingStageTrack)
+            GetBackgroundSpatialKeys(track.Keys, current, UsesChannel, channel, out from, out to);
         else
-            GetBackgroundTransformKeys(keys, UsesChannel, out from, out to);
+            GetBackgroundTransformKeys(track.Keys, UsesChannel, out from, out to);
 
         if (from == null)
             return null;
@@ -2358,8 +2989,12 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     private void ApplyWaterValue(VisualTrack<BackgroundKey> track, BackgroundKey key, int? sampleFrame,
         Func<BackgroundKey, FloatValue> channelValue, int channel, Action<PoolWater, float> setter)
     {
-        GetBackgroundSpatialKeys(track.Keys, key, candidate => channelValue(candidate)?._isValid == true,
-            channel, out var from, out var to);
+        bool UsesChannel(BackgroundKey candidate) => channelValue(candidate)?._isValid == true;
+        BackgroundKey from, to;
+        if (track == trainingStageTrack)
+            GetBackgroundTransformKeys(track.Keys, UsesChannel, out from, out to);
+        else
+            GetBackgroundSpatialKeys(track.Keys, key, UsesChannel, channel, out from, out to);
         if (from == null)
             return;
 
@@ -2559,7 +3194,10 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 break;
             track.NextParticleKey++;
             float transitionTime = Mathf.Clamp(transition._frame / FramesPerSecond, cursorTime, time);
-            AdvanceEffectParticles(track, particleKey, cursorTime, transitionTime);
+            // Training UpdateTime already uses the new play key. Advancing the old
+            // burst at the new emitter position carries motion into its first particles.
+            if (TrainingPreview == null || !transition._play || transition._hide || transition._stop)
+                AdvanceEffectParticles(track, particleKey, cursorTime, transitionTime);
             if (useNativeEffectKeys)
             {
                 if (transition.IsPause)
@@ -2591,7 +3229,16 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 else
                 {
                     track.ParticlePausedFrames = 0;
-                    SimulateEffectParticles(track, transition.IsPause ? 0f : .0001f, true);
+                    if (TrainingPreview != null)
+                    {
+                        // Play uses the minimum start time even for prewarmed particles
+                        // when the play key requests simulation or the short fixed clock.
+                        float start = transition.IsPlaySimulateTime || transition.IsUseFixedTimeForShort
+                            ? EffectParticleMinimumStartTime : 0f;
+                        SimulateEffectParticles(track, start, true, useParticleStartTime: true);
+                    }
+                    else
+                        SimulateEffectParticles(track, transition.IsPause ? 0f : .0001f, true);
                 }
             }
             if (useNativeEffectKeys)
@@ -2704,7 +3351,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             return;
         var playKey = track.ParticlePlayKey;
         bool fixedTime = playKey != null && (playKey.IsUseFixedTime ||
-            (supportOptions == null && Current.Unique && playKey.IsUseFixedTimeForShort));
+            (supportOptions == null && (Current.Unique || TrainingPreview != null) && playKey.IsUseFixedTimeForShort));
         if (fixedTime)
         {
             from = EffectTimelineFrameTime(from);
@@ -2737,6 +3384,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
     }
 
     private const float EffectParticleMinimumStartTime = .00001f;
+    // JP TimeManager caps particle substeps at 0.03333 seconds, even with fixedTimeStep off.
+    private const float TrainingParticleMaxStep = .03333f;
 
     private void SimulateEffectParticles(VisualTrack<EffectKey> track, float duration, bool restart,
         bool useParticleStartTime = false, float? synchronizeTime = null)
@@ -2744,13 +3393,16 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (track.Particles.Length == 0)
             return;
 
-        bool useNativeGravity = supportOptions == null && Current.Unique;
+        bool useNativeGravity = supportOptions == null && (Current.Unique || TrainingPreview != null);
         var previousGravity = useNativeGravity ? Physics.gravity : default;
         bool restoreGravity = useNativeGravity && previousGravity != TimelineParticlePhysics.NativeGravity;
-        if (restoreGravity)
-            Physics.gravity = TimelineParticlePhysics.NativeGravity;
+        float previousStep = TrainingPreview != null ? Time.maximumParticleDeltaTime : TrainingParticleMaxStep;
         try
         {
+            if (restoreGravity)
+                Physics.gravity = TimelineParticlePhysics.NativeGravity;
+            if (previousStep != TrainingParticleMaxStep)
+                Time.maximumParticleDeltaTime = TrainingParticleMaxStep;
             if (track.ParticleSimulation == null)
             {
                 foreach (var particle in track.Particles)
@@ -2771,6 +3423,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         }
         finally
         {
+            if (previousStep != TrainingParticleMaxStep)
+                Time.maximumParticleDeltaTime = previousStep;
             if (restoreGravity)
                 Physics.gravity = previousGravity;
         }
@@ -3043,16 +3697,30 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 animator.speed = paused ? 0f : 1f;
     }
 
+    // Restarting simulation on a seek must reuse the same random sequence.
+    // Keep authored seeds and avoid consuming the global character selection RNG.
+    internal static void KeepTrainingParticleSeeds(ParticleSystem[] particles)
+    {
+        foreach (var particle in particles)
+            if (particle.useAutoRandomSeed)
+                particle.randomSeed = unchecked((uint)particle.GetInstanceID());
+    }
+
     private static GameObject InstantiateVisual(GameObject prefab, Transform parent)
     {
         var instance = Object.Instantiate(prefab, parent, false);
         instance.SetActive(false);
         SetLayer(instance);
+        RefreshSkinningOnRender(instance);
+        return instance;
+    }
+
+    private static void RefreshSkinningOnRender(GameObject instance)
+    {
         // CutIn cameras can render immediately after sampling an animated visual.
         // Refresh its skinning matrices here as for actors, without waiting for Unity's next update.
         foreach (var renderer in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             renderer.forceMatrixRecalculationPerRender = true;
-        return instance;
     }
 
     private Transform FindBackgroundAnchor(string searchId, string path)
@@ -3129,6 +3797,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         Object.Destroy(cameraController);
         foreach (var binding in actorPlayback.Values)
         {
+            binding.RestoreDrawQueues();
             binding.Shadow?.Dispose();
             binding.Shading?.Dispose();
             binding.DisposeAdditiveFace();
@@ -3220,11 +3889,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         public readonly AnimatorOverrideController PositionController;
         public Vector3 Offset;
         public float ModelScale;
+        public LiveTransformCanceler RunOffset;
         public Vector3 BodyLight;
         public CharacterMotion PreviousMotion;
         public readonly Dictionary<string, bool> SpringChainStates = new Dictionary<string, bool>();
         private CharacterMotion previousPositionMotion;
         public CharacterKey PreviousCharacter;
+        public TrainingFootSmoke FootSmoke;
         public LiveFacePartsScaleController FacePartsScale;
         public readonly GachaTransformExpressions BodyExpressions, HeadExpressions;
         public bool BodyExpressionEnabled, HeadExpressionEnabled;
@@ -3244,32 +3915,112 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         private readonly (Renderer Renderer, bool InitiallyHidden)[] eyebrows;
         private MaterialPropertyBlock[] originalColors;
         private readonly (int Slot, Material Material)[][] eyeMaterials;
-        private readonly (Material Material, int Original, int CutIn)[] headRenderQueues;
+        private readonly List<(Material material, int original, int queue)> depthQueues = new();
+        private int drawOrder = -1;
+
+        public void RestoreDrawQueues()
+        {
+            if (drawOrder < 0) return;
+            foreach (var entry in depthQueues)
+                if (entry.material) entry.material.renderQueue = entry.original;
+            drawOrder = -1;
+        }
+
+        public void SetDrawOrder(int order)
+        {
+            if (drawOrder == order) return;
+            drawOrder = order;
+            int offset = LiveModelRenderQueue.BaseQueue(order);
+            foreach (var entry in depthQueues)
+                entry.material.renderQueue = entry.queue - offset;
+        }
+
+        // CutInModelController uses body + 1 for tail and body + 2 + mesh index for alpha.
+        private void BindDrawQueues(bool hasHair, bool sortByDepth)
+        {
+            // The CutIn tear and cheek passes precede the first alpha mesh.
+            if (sortByDepth)
+            {
+                foreach (var tear in Actor.TearControllers)
+                {
+                    if (tear.TearMaterial_0) depthQueues.Add((tear.TearMaterial_0, tear.TearMaterial_0.renderQueue, 2001));
+                    if (tear.TearMaterial_1) depthQueues.Add((tear.TearMaterial_1, tear.TearMaterial_1.renderQueue, 2001));
+                }
+            }
+            foreach (var renderer in Renderers)
+            {
+                bool alpha = LiveModelRenderQueue.TryAlpha(renderer.name, out int index, out var secondary);
+                if (alpha && !sortByDepth) continue;
+                // Leave unclassified effects and the tear controller's own materials alone.
+                if (sortByDepth && !alpha && renderer.name != "M_Cheek" &&
+                    (!renderer.sharedMaterial ||
+                     !LiveModelRenderQueue.TryPart(renderer.name, renderer.sharedMaterial, hasHair, out _)))
+                    continue;
+                var materials = sortByDepth ? renderer.materials : renderer.sharedMaterials;
+                foreach (var material in materials)
+                {
+                    if (!material) continue;
+                    if (sortByDepth && renderer.name == "M_Cheek")
+                    {
+                        depthQueues.Add((material, material.renderQueue, 2001));
+                        continue;
+                    }
+                    ModelPart part;
+                    if (alpha)
+                        part = material.name.Replace(" (Instance)", "").EndsWith("_Alpha" + index, StringComparison.Ordinal)
+                            ? ModelPart.Alpha : secondary;
+                    else if (material.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast ||
+                             !LiveModelRenderQueue.TryPart(renderer.name, material, hasHair, out part))
+                        continue;
+                    int queue;
+                    switch (part)
+                    {
+                        case ModelPart.Alpha: queue = 2002 + index; break;
+                        case ModelPart.Tail when sortByDepth: queue = 2001; break;
+                        case ModelPart.Body when sortByDepth: queue = 2000; break;
+                        case ModelPart.FaceSkin: case ModelPart.FaceProp: case ModelPart.HeadObj:
+                        case ModelPart.Head: case ModelPart.Eye: case ModelPart.Mayu: case ModelPart.Jaw:
+                        case ModelPart.HeadWithoutHair: case ModelPart.Hair: case ModelPart.HairProp:
+                            queue = LiveModelRenderQueue.Queue(part, 0) + LiveModelRenderQueue.BaseQueue(0);
+                            break;
+                        default: continue;
+                    }
+                    depthQueues.Add((material, material.renderQueue, queue));
+                }
+            }
+        }
         private readonly (Transform Locator, Vector3 Position, Quaternion Rotation, Vector3 Scale)[] faceLocators;
-        private PlayableGraph additiveFaceGraph;
-        private AnimationLayerMixerPlayable additiveFaceMixer;
-        private GameObject additiveFaceRoot;
-        private (Transform Model, Transform Sample)[] additiveFaceBones;
-        private readonly List<(Transform Bone, FacePose Base, FacePose Applied)> additiveFaceWrites =
-            new List<(Transform, FacePose, FacePose)>();
-        private NativeArray<FacePoseBinding> additiveFacePose;
+        private FacialAdditiveMotionPlayer additiveFace;
 #if !UNITY_EDITOR
         private PlayableGraph faceGraph;
         private AnimationLayerMixerPlayable faceMixer;
         private readonly AnimationClipPlayable[] facePlayables = new AnimationClipPlayable[2];
 #endif
-        private AnimationClipPlayable additiveFacePlayable;
-        private AnimationClip additiveFaceClip;
         private readonly Dictionary<(int Renderer, int Slot), MaterialPropertyBlock> originalEyeColors =
             new Dictionary<(int, int), MaterialPropertyBlock>();
         private CySpringWindParam wind;
         private bool windApplied;
         private int previousWindMask;
         private bool legacyPhysicsPaused;
+        private bool springPausedByTrack;
+
+        public void SetSpringPaused(bool paused)
+        {
+            var spring = Actor.LiveCySpringController;
+            if (spring == null) return;
+            if (paused) spring.Pause();
+            else spring.Resume();
+            springPausedByTrack = paused;
+        }
         private int layer = PreviewLayer;
 
-        public ActorPlayback(UmaContainerCharacter actor, Transform root, GachaCutInLoader loader)
+        public readonly UmaContainerCharacter.ShoeOffset Shoes;
+        public bool ShoesEnabled;
+        public float? ForcedHeight;
+
+        public ActorPlayback(UmaContainerCharacter actor, Transform root, GachaCutInLoader loader, bool sortByDepth)
         {
+            Shoes = new UmaContainerCharacter.ShoeOffset(actor);
             Actor = actor;
             actor.LiveEyeHighlight ??= LiveEyeHighlightController.Create(actor);
             var bodyData = loader.LoadTransformProcessData(actor.BodyResourceName);
@@ -3284,26 +4035,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 renderer.forceMatrixRecalculationPerRender = true;
             Renderers = skinnedRenderers;
             bool hasHair = Renderers.Any(renderer => renderer.name == "M_Hair");
-            var headQueues = new List<(Material, int, int)>();
-            foreach (var renderer in Renderers)
-            {
-                if (Gallop.Live.LiveModelRenderQueue.TryAlpha(renderer.name, out _, out _))
-                    continue;
-                foreach (var material in renderer.sharedMaterials)
-                {
-                    if (!material || material.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast ||
-                        !Gallop.Live.LiveModelRenderQueue.TryPart(renderer.name, material, hasHair, out var part))
-                        continue;
-                    if (part is Gallop.Live.LiveModelRenderQueue.Part.FaceSkin or
-                        Gallop.Live.LiveModelRenderQueue.Part.FaceProp or Gallop.Live.LiveModelRenderQueue.Part.HeadObj or
-                        Gallop.Live.LiveModelRenderQueue.Part.Head or Gallop.Live.LiveModelRenderQueue.Part.Eye or
-                        Gallop.Live.LiveModelRenderQueue.Part.Hair or Gallop.Live.LiveModelRenderQueue.Part.HairProp or
-                        Gallop.Live.LiveModelRenderQueue.Part.HeadWithoutHair or Gallop.Live.LiveModelRenderQueue.Part.Mayu or
-                        Gallop.Live.LiveModelRenderQueue.Part.Jaw)
-                        headQueues.Add((material, material.renderQueue, Gallop.Live.LiveModelRenderQueue.Queue(part, 0)));
-                }
-            }
-            headRenderQueues = headQueues.ToArray();
+            BindDrawQueues(hasHair, sortByDepth);
             eyebrows = Renderers.Where(renderer => renderer.name == "M_Mayu")
                 .Select(renderer => (renderer, renderer.forceRenderingOff)).ToArray();
             eyeMaterials = Renderers.Select(renderer => renderer.sharedMaterials
@@ -3335,14 +4067,11 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             }
         }
 
-        public void SampleFace(AnimationClip face, AnimationClip ear, CharacterMotion motion, float elapsed)
+        public void SampleFace(AnimationClip face, AnimationClip ear, CharacterMotion motion, float elapsed, bool still)
         {
-#if UNITY_EDITOR
-            var locator = Actor.FaceDrivenKeyTarget.DrivenKeyLocator.gameObject;
-            Sample(face, locator, elapsed, motion._facialClipHeadTime, motion._facialClipPlaySpeed, motion._loop);
-            Sample(ear, locator, elapsed, motion._earClipHeadTime, motion._earClipPlaySpeed, motion._loop);
-#else
-            if (face && !face.legacy || ear && !ear.legacy)
+#if !UNITY_EDITOR
+            // A photo's one-frame clips must populate the locators before the same-frame readback.
+            if (!still && (face && !face.legacy || ear && !ear.legacy))
             {
                 if (!faceGraph.IsValid())
                 {
@@ -3356,12 +4085,13 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                 BindFaceClip(0, face, elapsed, motion._facialClipHeadTime, motion._facialClipPlaySpeed, motion._loop);
                 BindFaceClip(1, ear, elapsed, motion._earClipHeadTime, motion._earClipPlaySpeed, motion._loop);
                 faceGraph.Evaluate(0f);
+                if (face && !face.legacy) face = null;
+                if (ear && !ear.legacy) ear = null;
             }
-            if (face && face.legacy)
-                Sample(face, Actor.UmaFaceAnimator.gameObject, elapsed, motion._facialClipHeadTime, motion._facialClipPlaySpeed, motion._loop);
-            if (ear && ear.legacy)
-                Sample(ear, Actor.UmaFaceAnimator.gameObject, elapsed, motion._earClipHeadTime, motion._earClipPlaySpeed, motion._loop);
 #endif
+            var locator = Actor.FaceDrivenKeyTarget.DrivenKeyLocator.gameObject;
+            Sample(face, locator, elapsed, motion._facialClipHeadTime, motion._facialClipPlaySpeed, motion._loop);
+            Sample(ear, locator, elapsed, motion._earClipHeadTime, motion._earClipPlaySpeed, motion._loop);
         }
 
 #if !UNITY_EDITOR
@@ -3392,120 +4122,12 @@ internal sealed partial class GachaCutInPlayer : IDisposable
 
         public void SampleAdditiveFace(FacialAdditiveMotionAsset asset, float elapsed)
         {
-            var clip = asset != null ? asset.AnimationClip : null;
-            if (!clip)
-            {
-                if (additiveFaceGraph.IsValid())
-                    additiveFaceGraph.Stop();
-                return;
-            }
-            if (!additiveFaceGraph.IsValid())
-                CreateAdditiveFaceGraph();
-            if (clip != additiveFaceClip)
-            {
-                if (additiveFacePlayable.IsValid())
-                {
-                    additiveFaceMixer.DisconnectInput(1);
-                    additiveFaceGraph.DestroyPlayable(additiveFacePlayable);
-                }
-                additiveFacePlayable = AnimationClipPlayable.Create(additiveFaceGraph, clip);
-                additiveFacePlayable.SetApplyFootIK(false);
-                additiveFacePlayable.SetSpeed(0d);
-                additiveFaceMixer.ConnectInput(1, additiveFacePlayable, 0, 1f);
-                additiveFaceClip = clip;
-            }
-            if (!additiveFaceGraph.IsPlaying())
-                additiveFaceGraph.Play();
-            additiveFacePlayable.SetTime(clip.isLooping && clip.length > 0f
-                ? Mathf.Repeat(elapsed, clip.length) : Mathf.Clamp(elapsed, 0f, clip.length));
-            additiveFaceGraph.Evaluate(0f);
-            foreach (var (model, sample) in additiveFaceBones)
-            {
-                var basePose = new FacePose(model);
-                var result = new FacePose(sample);
-                if (!result.Position.Equals(basePose.Position) || !result.Rotation.Equals(basePose.Rotation))
-                    model.SetLocalPositionAndRotation(result.Position, result.Rotation);
-                if (!result.Scale.Equals(basePose.Scale))
-                    model.localScale = result.Scale;
-                var applied = new FacePose(model);
-                if (!applied.Position.Equals(basePose.Position) || !applied.Rotation.Equals(basePose.Rotation) ||
-                    !applied.Scale.Equals(basePose.Scale))
-                    additiveFaceWrites.Add((model, basePose, applied));
-            }
+            if (asset && additiveFace == null)
+                additiveFace = new FacialAdditiveMotionPlayer(Actor.HeadBone.transform, PositionAnimator.transform.parent);
+            additiveFace?.Sample(asset, elapsed);
         }
 
-        public void RestoreAdditiveFaceBase()
-        {
-            foreach (var (bone, basePose, applied) in additiveFaceWrites)
-            {
-                var position = bone.localPosition;
-                var rotation = bone.localRotation;
-                if (!basePose.Position.Equals(applied.Position) && position.Equals(applied.Position))
-                    bone.localPosition = basePose.Position;
-                if (!basePose.Rotation.Equals(applied.Rotation) && rotation.Equals(applied.Rotation))
-                    bone.localRotation = basePose.Rotation;
-                if (!basePose.Scale.Equals(applied.Scale) && bone.localScale.Equals(applied.Scale))
-                    bone.localScale = basePose.Scale;
-            }
-            additiveFaceWrites.Clear();
-        }
-
-        private readonly struct FacePose
-        {
-            public readonly Vector3 Position;
-            public readonly Quaternion Rotation;
-            public readonly Vector3 Scale;
-
-            public FacePose(Transform bone)
-            {
-                Position = bone.localPosition;
-                Rotation = bone.localRotation;
-                Scale = bone.localScale;
-            }
-        }
-
-        private void CreateAdditiveFaceGraph()
-        {
-            additiveFaceRoot = new GameObject("CutIn facial sample rig");
-            additiveFaceRoot.transform.SetParent(PositionAnimator.transform.parent, false);
-            var bones = new List<(Transform Model, Transform Sample)>();
-            CopyFaceChildren(Actor.HeadBone.transform, additiveFaceRoot.transform, bones);
-            additiveFaceBones = bones.ToArray();
-            var animator = additiveFaceRoot.AddComponent<Animator>();
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-            additiveFaceGraph = PlayableGraph.Create("CutIn facial additive");
-            additiveFaceGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            additiveFacePose = new NativeArray<FacePoseBinding>(additiveFaceBones.Length, Allocator.Persistent);
-            for (int index = 0; index < additiveFaceBones.Length; index++)
-            {
-                var (model, sample) = additiveFaceBones[index];
-                additiveFacePose[index] = new FacePoseBinding
-                {
-                    Scene = animator.BindSceneTransform(model),
-                    Stream = animator.BindStreamTransform(sample)
-                };
-            }
-            var basePose = AnimationScriptPlayable.Create(additiveFaceGraph,
-                new ReadFacePose { Bindings = additiveFacePose });
-            additiveFaceMixer = AnimationLayerMixerPlayable.Create(additiveFaceGraph, 2);
-            additiveFaceMixer.ConnectInput(0, basePose, 0, 1f);
-            additiveFaceMixer.SetLayerAdditive(1, true);
-            var output = AnimationPlayableOutput.Create(additiveFaceGraph, "Face", animator);
-            output.SetSourcePlayable(additiveFaceMixer);
-        }
-
-        private static void CopyFaceChildren(Transform model, Transform sample, List<(Transform, Transform)> bones)
-        {
-            foreach (Transform child in model)
-            {
-                var copy = new GameObject(child.name).transform;
-                copy.SetParent(sample, false);
-                copy.SetLocalPositionAndRotation(child.localPosition, child.localRotation);
-                copy.localScale = child.localScale;
-                bones.Add((child, copy));
-                CopyFaceChildren(child, copy, bones);
-            }
-        }
+        public void RestoreAdditiveFaceBase() => additiveFace?.Restore();
 
         public void DisposeAdditiveFace()
         {
@@ -3513,47 +4135,15 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             if (faceGraph.IsValid())
                 faceGraph.Destroy();
 #endif
-            if (additiveFaceGraph.IsValid())
-                additiveFaceGraph.Destroy();
-            if (additiveFacePose.IsCreated)
-                additiveFacePose.Dispose();
-            if (additiveFaceRoot)
-                Object.Destroy(additiveFaceRoot);
+            additiveFace?.Dispose();
         }
 
-        private struct FacePoseBinding
-        {
-            public TransformSceneHandle Scene;
-            public TransformStreamHandle Stream;
-        }
-
-        private struct ReadFacePose : IAnimationJob
-        {
-            [ReadOnly] public NativeArray<FacePoseBinding> Bindings;
-
-            public void ProcessAnimation(AnimationStream stream)
-            {
-                foreach (var binding in Bindings)
-                {
-                    var scene = binding.Scene;
-                    var target = binding.Stream;
-                    if (!scene.IsValid(stream) || !target.IsValid(stream))
-                        continue;
-                    scene.GetLocalTRS(stream, out var position, out var rotation, out var scale);
-                    target.SetLocalTRS(stream, position, rotation, scale, false);
-                }
-            }
-
-            public void ProcessRootMotion(AnimationStream stream) { }
-        }
-
-        public void Reset(Vector3 offset, CharacterTrack characterTrack, bool characterUnique)
+        public void Reset(Vector3 offset, CharacterTrack characterTrack, bool characterUnique, Color? probeColor)
         {
             // JP ModelController.UpdateRenderQueue puts face/hair/brows before
             // ordinary props (1999). Prefab queues let 104802's stencil-only
             // brow pass draw over the foreground burger, which also writes 100.
-            foreach (var (material, original, cutIn) in headRenderQueues)
-                material.renderQueue = characterUnique ? cutIn : original;
+            if (characterUnique) SetDrawOrder(0);
             Offset = offset;
             ModelScale = Actor.BodyScale;
             BodyLight = Vector3.back;
@@ -3578,7 +4168,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             HasCharacterEmissive = characterUnique && colorKeys.Any(key =>
                 NonDefault(key.EmissiveIntensity) || NonDefault(key.EmissiveRimPower) ||
                 NonDefault(key.EmissiveRimIntensity) || key.IsEmissiveCenter is { _isValid: true, _value: true });
-            if (colorKeys.Length > 0 || HasAuthoredEmissiveColor)
+            if (colorKeys.Length > 0 || HasAuthoredEmissiveColor || probeColor.HasValue)
             {
                 originalColors = new MaterialPropertyBlock[Renderers.Length];
                 for (int index = 0; index < Renderers.Length; index++)
@@ -3586,6 +4176,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
                     originalColors[index] = new MaterialPropertyBlock();
                     Renderers[index].GetPropertyBlock(originalColors[index]);
                 }
+                if (probeColor.HasValue)
+                    ApplyProbeColor(probeColor.Value, new MaterialPropertyBlock());
             }
 
             static bool NonDefault(FloatValue value) => value != null && value.Or(1f) != 1f;
@@ -3614,6 +4206,16 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             Actor.SetDynamicBoneEnable(!paused);
         }
 
+        public void ApplyProbeColor(Color color, MaterialPropertyBlock block)
+        {
+            foreach (var renderer in Renderers)
+            {
+                renderer.GetPropertyBlock(block);
+                block.SetColor("_LightProbeColor", color);
+                renderer.SetPropertyBlock(block);
+            }
+        }
+
         public void RestoreColors(bool release = true)
         {
             if (release)
@@ -3635,9 +4237,9 @@ internal sealed partial class GachaCutInPlayer : IDisposable
 
         public void RestoreCharacterControls(bool release = true)
         {
-            if (release)
-                foreach (var (material, original, _) in headRenderQueues)
-                    material.renderQueue = original;
+            Shoes.Restore();
+            if (springPausedByTrack) SetSpringPaused(false);
+            if (release) RestoreDrawQueues();
             BodyExpressions?.Restore();
             HeadExpressions?.Restore();
             Actor.transform.localScale = Vector3.one;

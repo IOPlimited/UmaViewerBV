@@ -13,7 +13,7 @@ namespace Gallop.Live
     /// </summary>
     public static class LiveResourceRegister
     {
-        public static List<UmaDatabaseEntry> RegisterDownload(LiveEntry live, IList<LiveCharacterLoadData> characters, bool requireStage)
+        public static List<UmaDatabaseEntry> RegisterDownload(LiveEntry live, IList<LiveCharacterLoadData> characters, bool requireStage, bool usePreviewHead = true)
         {
             var roots = new List<UmaDatabaseEntry>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -69,6 +69,8 @@ namespace Gallop.Live
                     if (kind == 1)
                     {
                         var race = UmaDatabaseController.Instance.ReadLatestChampionsLiveRaceInfo();
+                        TryRegister(Director.GetChampionsLogoTexturePath(live.MusicId, race.ChampionsMeetingResourceId));
+                        TryRegister(Director.GetChampionsJacketTexturePath(live.MusicId));
                         TryRegister($"live/image/champions/tex_championslive_racename_{race.ChampionsMeetingResourceId:D2}");
                         TryRegister($"live/image/champions/tex_championslive_year_{race.DateYear - 2022:D2}");
                         TryRegister($"live/image/champions/tex_championslive_year_l_{race.DateYear - 2022:D2}");
@@ -130,7 +132,7 @@ namespace Gallop.Live
                     string headCostume = string.IsNullOrEmpty(selection.HeadCostumeId) ? costume : selection.HeadCostumeId;
                     int tailId = Convert.ToInt32(data["tail_model_id"], CultureInfo.InvariantCulture);
                     var builder = UmaViewerBuilder.Instance;
-                    if (UmaViewerUI.Instance != null && UmaViewerUI.Instance.ModelSettings.IsHeadFix && builder != null && builder.CurrentHead != null)
+                    if (usePreviewHead && UmaViewerUI.Instance != null && UmaViewerUI.Instance.ModelSettings.IsHeadFix && builder != null && builder.CurrentHead != null)
                     {
                         headId = builder.CurrentHead.id;
                         headCostume = builder.CurrentHead.costumeId;

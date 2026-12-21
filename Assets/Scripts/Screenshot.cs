@@ -182,35 +182,49 @@ public class Screenshot : MonoBehaviour
 
         int oldMask = cam.cullingMask;
         var oldClearFlags = cam.clearFlags;
-        Color oldBG = cam.backgroundColor;
+        var oldBG = cam.backgroundColor;
+        var oldTarget = cam.targetTexture;
+        var oldActive = RenderTexture.active;
 
-        cam.cullingMask = ~LayerMask.GetMask("UI");
-        if (transparent)
+        // GallopRenderer resolves its own MSAA surface into the camera target.
+        // Only the built-in pipeline needs a multisampled capture target.
+        int samples = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline
+            ? 1 : Mathf.Max(1, QualitySettings.antiAliasing);
+        var target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32,
+            RenderTextureReadWrite.Default, samples);
+        Texture2D frame = null;
+        try
         {
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color32(0, 0, 0, 0);
+            cam.cullingMask = oldMask & ~LayerMask.GetMask("UI");
+            if (transparent)
+            {
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = Color.clear;
+            }
+
+            cam.targetTexture = target;
+            cam.Render();
+            // Camera.Render can change the active render target.
+            RenderTexture.active = target;
+            frame = new Texture2D(width, height, TextureFormat.ARGB32, false);
+            frame.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            frame.Apply();
+            return frame;
         }
-
-        var tex_color = new Texture2D(width, height, TextureFormat.ARGB32, false);
-        int aaLevel = QualitySettings.antiAliasing == 0? 1 : QualitySettings.antiAliasing; //RT uses '1' for no antialiasing
-        var render_texture = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default, aaLevel);
-        var grab_area = new Rect(0, 0, width, height);
-
-        RenderTexture.active = render_texture;
-        cam.targetTexture = render_texture;
-
-        cam.Render();
-        tex_color.ReadPixels(grab_area, 0, 0);
-        tex_color.Apply();
-
-        cam.clearFlags = oldClearFlags;
-        cam.cullingMask = oldMask;
-        cam.backgroundColor = oldBG;
-        cam.targetTexture = null;
-        RenderTexture.active = null;
-        RenderTexture.ReleaseTemporary(render_texture);
-
-        return tex_color;
+        catch
+        {
+            if (frame) Destroy(frame);
+            throw;
+        }
+        finally
+        {
+            cam.clearFlags = oldClearFlags;
+            cam.cullingMask = oldMask;
+            cam.backgroundColor = oldBG;
+            cam.targetTexture = oldTarget;
+            RenderTexture.active = oldActive;
+            RenderTexture.ReleaseTemporary(target);
+        }
     }
 
     private static Camera GetActiveCamera()

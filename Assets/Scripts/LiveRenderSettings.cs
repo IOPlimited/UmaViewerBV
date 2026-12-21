@@ -88,8 +88,7 @@ public sealed class LiveRenderSettings
 
     public static string FindFfmpeg()
     {
-        // Config.json 里的 FfmpegPath 一直没被读取过，配了也白配；先认它
-        // 值可以是 ffmpeg.exe 本身，也可以直接填安装目录
+        // 优先使用 FfmpegPath 指定的可执行文件或安装目录。
         string configured = Config.Instance != null ? Config.Instance.FfmpegPath : null;
 
         if (!string.IsNullOrWhiteSpace(configured))

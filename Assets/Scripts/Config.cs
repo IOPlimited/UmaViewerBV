@@ -73,6 +73,11 @@ public class Config
     public int TargetFrameRate = 60;
     public bool LiveSubtitles = true;
     public bool GachaTapSkip = false;
+    public const string DefaultTrainerName = "训练员";
+    public string TrainerName = DefaultTrainerName;
+    // Optional offline setting: JP uses the last three viewer ID digits for randomized stream comments.
+    public int StoryStreamingViewerIdSuffix;
+    public TrainerSex TrainerGender = TrainerSex.Male;
 
     public int RenderScalePercent = 100;
     public int AnisotropicFiltering = 2;
@@ -187,8 +192,7 @@ public class Config
         Version = Application.version;
 
         MainPath = $@"{Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "Low"}\Cygames\umamusume";
-        // 移动端先给一套可用的默认值，然后照常读 Config.json：
-        // 以前这里直接 return，导致 CdnMode / 语言等设置永远停留在默认值。
+        // 移动端默认值可由已有的 Config.json 覆盖。
         bool mobileDefaults = Application.isMobilePlatform;
         if (mobileDefaults)
         {
@@ -198,7 +202,6 @@ public class Config
                 ? "/storage/emulated/0/Android/data/jp.co.cygames.umamusume/files"
                 : Application.persistentDataPath;
 
-            // 首次启动写出的默认配置直接用国内 CDN，否则安卓端会去连官方 akamai
             CdnMode = "CN";
         }
 
@@ -215,6 +218,8 @@ public class Config
             try
             {
                 JsonUtility.FromJsonOverwrite(File.ReadAllText(configPath), this);
+                TrainerName = NormalizeTrainerName(TrainerName);
+                if (TrainerGender != TrainerSex.Female) TrainerGender = TrainerSex.Male;
 
                 if (string.IsNullOrWhiteSpace(DBBaseKeyText))
                 {
@@ -275,6 +280,9 @@ public class Config
 
         Instance = this;
     }
+
+    public static string NormalizeTrainerName(string name) =>
+        string.IsNullOrWhiteSpace(name) ? DefaultTrainerName : name.Trim();
 
     public void UpdateConfig(bool requireRestart)
     {
@@ -366,6 +374,8 @@ public class Config
         return result;
     }
 }
+
+public enum TrainerSex { Male = 0, Female = 1 }
 
 public enum Language
 {

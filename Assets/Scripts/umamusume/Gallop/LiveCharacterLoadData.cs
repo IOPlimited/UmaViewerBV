@@ -11,6 +11,9 @@ public sealed class LiveCharacterLoadData
     public string CostumeId;
     public string HeadCostumeId;
     public int MasterDressId;
+    // Scenario Overdrive changes only the displayed model.
+    internal int VocalCharacterId;
+    internal int SingerId => VocalCharacterId > 0 ? VocalCharacterId : CharaEntry.Id;
     public bool StartHidden;
     public bool AuthoredExpansion;
 

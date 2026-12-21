@@ -35,6 +35,8 @@ namespace Gallop.RenderPipeline
         public bool IsMirrorRendering;
         public bool IsUIRendering;
         internal bool IsCutInRendering;
+        internal bool IsStoryRendering;
+        internal System.Collections.Generic.IReadOnlyList<CustomProjector> Projectors;
         internal float? CutInShaderTime;
         // Renderer-owned state recovered from GallopRenderer.Setup / culling.
         public bool IsClearDepth = true;

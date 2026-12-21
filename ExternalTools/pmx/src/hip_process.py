@@ -352,11 +352,8 @@ def hip_process(src, dst):
 
     # ---- 5. 骨骼区内部引用重映射（未改造旧骨） ----
     none_idx = (1 << (8 * r.bidx)) - 1
-    # ★ 足首EX(Ankle_offset) 下的弹簧骨 parent 重定向到足首主骨
-    #   ⚠ 2026-08-26 回退说明：曾尝试"鞋带挂左足首D(D骨链)"（_is_ribbon 排除重定向）
-    #     以解决"旋转左足D 时鞋带跟随"，但 MMD 追加親只传旋转不传位移——
-    #     transform 模式拖主骨链腿(平移)时 D骨链不随主骨 → 鞋带错位留原地。
-    #     回退到参考模型结构：鞋带挂主骨链 左足首（transform 拖腿正常跟随）。
+    # 足首 EX 下的弹簧骨挂到足首主骨。D 骨链的追加親只传递旋转，
+    # 挂到 D 骨会使鞋带在腿部平移时留在原地。
     parent_redirect = {}
     for s, e in SIDES:
         ao = b[(s, 'ankle_off')]

@@ -91,7 +91,21 @@ public partial class UmaDatabaseController
         return rows.Count == 0 ? string.Empty : System.Text.RegularExpressions.Regex.Unescape(Convert.ToString(rows[0]["text"]));
     }
     public List<DataRow> DressData;
-    List<DataRow> liveRunPersonalityRows;
+    public int ReadTrainingVariation(int charaId, int commandId, int targetType)
+    {
+        var rows = ReadMaster(masterDb, $"SELECT value FROM chara_type WHERE target_scene=2 AND target_cut={commandId} AND chara_id={charaId} AND target_type={targetType} ORDER BY target_scene ASC LIMIT 1");
+        return rows.Count == 0 ? 1 : Convert.ToInt32(rows[0]["value"]);
+    }
+    List<DataRow> racePersonalityRows;
+    internal int ReadRaceMotionPersonality(int charaId, int cut)
+    {
+        // MasterCharaType.Get uses separate scene 1 cuts for running and overrunning.
+        racePersonalityRows ??= ReadMaster(masterDb,
+            "SELECT chara_id,target_cut,value FROM chara_type WHERE target_scene=1 AND target_type=0 AND target_cut IN (1,4) ORDER BY target_scene ASC");
+        var row = racePersonalityRows.Find(r => Convert.ToInt32(r["chara_id"]) == charaId &&
+            Convert.ToInt32(r["target_cut"]) == cut);
+        return row != null ? Convert.ToInt32(row["value"]) : 1;
+    }
     public Gallop.Live.Cutt.LiveRunMotionIdentity ReadLiveRunMotionIdentity(CharaEntry character)
     {
         if(character.IsMob)
@@ -100,11 +114,7 @@ public partial class UmaDatabaseController
             return new Gallop.Live.Cutt.LiveRunMotionIdentity(Convert.ToInt32(mob["race_running_type"]),Convert.ToInt32(mob["race_personality"]));
         }
         var chara=CharaData.Find(r=>Convert.ToInt32(r["id"])==character.Id);
-        // Native GetRaceRunMotionPersonality -> MasterCharaType.Get:
-        // scene1/cut1 ordered list, then first chara_id + target_type0 match.
-        if(liveRunPersonalityRows==null)liveRunPersonalityRows=ReadMaster(masterDb,"SELECT id,chara_id,target_type,value FROM chara_type WHERE target_scene=1 AND target_cut=1 ORDER BY target_scene ASC");
-        var personality=liveRunPersonalityRows.Find(r=>Convert.ToInt32(r["chara_id"])==character.Id&&Convert.ToInt32(r["target_type"])==0);
-        return new Gallop.Live.Cutt.LiveRunMotionIdentity(Convert.ToInt32(chara["race_running_type"]),personality!=null?Convert.ToInt32(personality["value"]):1);
+        return new Gallop.Live.Cutt.LiveRunMotionIdentity(Convert.ToInt32(chara["race_running_type"]),ReadRaceMotionPersonality(character.Id, 1));
     }
     public List<DataRow> ReadStoryLivePositions(int musicId, int setId)
     {
@@ -622,6 +632,88 @@ public partial class UmaDatabaseController
         var rows = ReadMaster(masterDb, "SELECT * FROM dress_data WHERE id=" +
             dressId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return rows.Count > 0 ? rows[0] : null;
+    }
+
+    internal DataRow ReadStoryRaceAudience(int audienceId)
+    {
+        return ReadMaster(masterDb, "SELECT a.*, h.*, d.color_r1,d.color_r2,d.color_g1,d.color_g2,d.color_b1,d.color_b2," +
+            "d.toon_color_r1,d.toon_color_r2,d.toon_color_g1,d.toon_color_g2,d.toon_color_b1,d.toon_color_b2 " +
+            "FROM audience_data a " +
+            "JOIN audience_dress_color_set d ON d.id=a.dress_color_id " +
+            "JOIN audience_hair_color_set h ON h.id=a.chara_hair_color " +
+            "WHERE a.audience_id=" + audienceId).FirstOrDefault();
+    }
+
+    // MainStoryUtil.GetMainStoryPart prefers the episode's section over its encoded ID.
+    internal int ReadStoryRaceSection(int storyRaceId)
+    {
+        var rows = ReadMaster(masterDb,
+            "SELECT p.section_id FROM main_story_data d JOIN main_story_part p ON p.id=d.part_id " +
+            "WHERE " + storyRaceId + " IN (d.story_id_1,d.story_id_2,d.story_id_3,d.story_id_4,d.story_id_5) LIMIT 1");
+        if (rows.Count != 0) return Convert.ToInt32(rows[0]["section_id"]);
+        return storyRaceId / 10000000 == 2 ? System.Math.Max(1, storyRaceId % 10000000 / 100000) : 0;
+    }
+
+    internal Gallop.StoryRaceCourseInfo ReadStoryRaceCourseInfo(int raceInstanceId)
+    {
+        var rows = ReadMaster(masterDb,
+            "SELECT c.race_track_id,c.distance,c.ground,c.inout,c.turn,c.run_up,i.date,i.time,i.clock_time,r.audience,r.grade," +
+            "r.start_gate,r.start_gate_panel,r.goal_gate,r.goal_flower,t.enable_half_gate,t.gate_lamp_type,t.board_condition_type,t.footsmoke_color_type," +
+            "f.fence_1,f.fence_2,f.fence_3,f.fence_4,f.fence_5,f.fence_6,f.fence_7,f.fence_8 " +
+            "FROM race_instance i JOIN race r ON r.id=i.race_id " +
+            "JOIN race_course_set c ON c.id=r.course_set JOIN race_track t ON t.id=c.race_track_id " +
+            "LEFT JOIN race_fence_set f ON f.id=c.fence_set WHERE i.id=" + raceInstanceId);
+        if (rows.Count == 0) throw new InvalidDataException("StoryRace course is missing: " + raceInstanceId);
+        var row = rows[0];
+        return new Gallop.StoryRaceCourseInfo {
+            TrackId = Convert.ToInt32(row["race_track_id"]),
+            Distance = Convert.ToInt32(row["distance"]),
+            Ground = Convert.ToInt32(row["ground"]),
+            Around = Convert.ToInt32(row["inout"]),
+            Turn = Convert.ToInt32(row["turn"]),
+            RunUp = Convert.ToInt32(row["run_up"]),
+            Audience = Convert.ToInt32(row["audience"]),
+            Grade = Convert.ToInt32(row["grade"]),
+            StartGate = Convert.ToInt32(row["start_gate"]),
+            StartGatePanel = Convert.ToInt32(row["start_gate_panel"]),
+            GoalGate = Convert.ToInt32(row["goal_gate"]),
+            GoalFlower = Convert.ToInt32(row["goal_flower"]),
+            EnableHalfGate = Convert.ToInt32(row["enable_half_gate"]) == 1,
+            GateLampType = Convert.ToInt32(row["gate_lamp_type"]),
+            BoardConditionType = Convert.ToInt32(row["board_condition_type"]),
+            FootSmokeColorType = Convert.ToInt32(row["footsmoke_color_type"]),
+            FenceNumbers = Enumerable.Range(1, 8).Select(i => row["fence_" + i])
+                .Where(value => value != DBNull.Value).Select(value => Convert.ToInt32(value)).Where(n => n > 0).ToArray(),
+            Season = ReadStoryRaceSeason(Convert.ToInt32(row["date"])),
+            ClockTime = Convert.ToInt32(row["clock_time"]),
+            Time = Convert.ToInt32(row["time"])
+        };
+    }
+
+    // RaceUtil.GetSeason -> race_instance.date -> TimeUtil type-1 season_data.
+    // Dates are month/day in a fixed non-leap year; the authored winter interval
+    // wraps New Year. Native priority only replaces an earlier match if higher.
+    private int ReadStoryRaceSeason(int date)
+    {
+        if (date == 0) return 1;
+        string stamp = new DateTime(2019, date / 100, date % 100).ToString(
+            "MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        var rows = ReadMaster(masterDb, "SELECT season,priority,start_date,end_date FROM season_data WHERE type=1 ORDER BY id");
+        int season = 0, priority = int.MinValue;
+        foreach (var row in rows)
+        {
+            string start = Convert.ToString(row["start_date"]), end = Convert.ToString(row["end_date"]);
+            bool afterStart = string.CompareOrdinal(stamp, start) >= 0;
+            bool beforeEnd = string.CompareOrdinal(stamp, end) <= 0;
+            bool inTerm = string.CompareOrdinal(start, end) > 0 ? afterStart || beforeEnd : afterStart && beforeEnd;
+            int candidatePriority = Convert.ToInt32(row["priority"]);
+            if (inTerm && candidatePriority > priority)
+            {
+                priority = candidatePriority;
+                season = Convert.ToInt32(row["season"]);
+            }
+        }
+        return season;
     }
 
     internal string ReadGachaVoiceCaption(int characterId, int cardId, bool localizedOnly = false)

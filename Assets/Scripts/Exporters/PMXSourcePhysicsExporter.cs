@@ -5,7 +5,7 @@ using Gallop;
 using LibMMD.Model;
 using UnityEngine;
 
-/// <summary>Round-one source geometry and filters; dynamics remain an explicit baseline.</summary>
+/// <summary>Exports source geometry and filters with baseline dynamics.</summary>
 internal static class PMXSourcePhysicsExporter
 {
     internal sealed class Options
@@ -204,9 +204,8 @@ internal static class PMXSourcePhysicsExporter
                 .Select(node => new { source = node.Source.name, node.Root, reason = "outside-component-scope" }).ToArray(),
             disabledBreastNodes = snapshot.Nodes.Where(node => node.Simulate && node.Root.StartsWith("Sp_Ch_Bust", StringComparison.Ordinal))
                 .Select(node => new { source = node.Source.name, node.Root, reason = "breast-physics-disabled-by-user" }).ToArray(),
-            // External rebuilders need the complete runtime inventory, not
-            // just the subset selected by today's hair/skirt contact lists.
-            // These are reference inputs, not additional exported PMX bodies.
+            // External rebuilders need all runtime inputs, including those outside the
+            // hair and skirt contact lists. Only the selected bodies are exported to PMX.
             sourceInventory = snapshot.Colliders.Select(c =>
             {
                 Transform target = PMXPhysicsExporter.FindNearestExportedParentTransform(c.Target, rig.BoneIndexes);

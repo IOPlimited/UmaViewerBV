@@ -24,11 +24,9 @@ namespace Gallop
             }
         }
 
-        // 子系统 A7b：原生 GallopImageEffect.get_ExposureParam(RVA=0x19a97b0) /
-        // get_ToneCurveParam(RVA=0x19a9930) 的 master7 等价属性。原生 getter 返回
-        // CameraData 内偏移 +5B0h 的参数块；master7 渲染链用独立 Param 对象，
-        // Director.OnUpdateExposure/OnUpdateToneCurve 写入这里，再由
-        // ApplyBloomParameter 发布到 PostImageEffectFeature.RuntimeParameter。
+        // 原生 get_ExposureParam（0x19a97b0）和 get_ToneCurveParam（0x19a9930）
+        // 读取 CameraData + 0x5B0 的参数块。这里分开保存曝光和色调曲线，
+        // 由 Director 写入，再通过 ApplyBloomParameter 发布到后处理管线。
         public ExposureParam ExposureParam { get; } = new ExposureParam();
         public ToneCurveParam ToneCurveParam { get; } = new ToneCurveParam();
         public ref GlobalFogPass.Parameter GlobalFogParam=>ref RenderParameter.GlobalFog;
@@ -36,8 +34,7 @@ namespace Gallop
         public ref TransmittedLightPass.Parameter TransmittedLightParam=>ref RenderParameter.TransmittedLight;
         public ref RainSplashPass.Parameter RainSplashParam=>ref RenderParameter.RainSplash;
 
-        // User A/B gate, independent of authored timeline data and other effects.
-        // Enabled after fixing the source focus-mode setter ordering regression.
+        // The DOF toggle is independent of timeline data and other effects.
         public static bool UserDofEnabled { get; private set; } = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

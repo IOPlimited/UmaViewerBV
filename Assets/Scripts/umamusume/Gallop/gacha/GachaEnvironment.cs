@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Gallop;
@@ -133,6 +133,20 @@ internal sealed class GachaEnvironment : IDisposable
 
     public void SetDirtColors(Color color, Color rim, Color toon) => dirtColors = (color, rim, toon);
 
+    public void RenderWithFog(Action render)
+    {
+        var previous = Globals.Read();
+        try
+        {
+            SampleFog(previous).Write();
+            render();
+        }
+        finally
+        {
+            previous.Write();
+        }
+    }
+
     private void Begin(ScriptableRenderContext context, Camera renderingCamera)
     {
         if (renderingCamera != camera && renderingCamera != maskCamera && renderingCamera != monitorCamera)
@@ -147,27 +161,25 @@ internal sealed class GachaEnvironment : IDisposable
         ApplyShadowReceiver();
         if (dirtColors is { } dirt)
         {
-            savedDirtColors = (Shader.GetGlobalColor(DirtColor), Shader.GetGlobalColor(DirtRim), Shader.GetGlobalColor(DirtToon));
+            savedDirtColors = ReadDirt();
             WriteDirt(dirt);
         }
         // JP TimelineKeyFogDataList also resets/defaults fog when there is no playable key.
         // Fog shaders divide by the default length and height even when density is zero.
-        if (keys.Length == 0 || frame < keys[0]._frame)
-        {
-            saved = Globals.Read();
-            if (resetFogParam)
-                saved.Write();
-            else
-                Globals.Default().Write();
-            applied = true;
-            return;
-        }
-
         saved = Globals.Read();
+        SampleFog(saved).Write();
+        applied = true;
+    }
+
+    private Globals SampleFog(Globals original)
+    {
+        if (keys.Length == 0 || frame < keys[0]._frame)
+            return resetFogParam ? original : Globals.Default();
+
         // Replay CutIn keys from JP's default fog state. Preview globals use a
         // height of 10; inheriting it darkens elevated actors and the moon when
         // the timeline leaves MaxHeight invalid (JP's default height is 100).
-        var fog = resetFogParam ? saved : Globals.Default();
+        var fog = resetFogParam ? original : Globals.Default();
         Vector4 maximum = fog.Minimum + fog.Length;
         int index = 0;
         while (index < keys.Length && keys[index]._frame <= frame)
@@ -187,8 +199,7 @@ internal sealed class GachaEnvironment : IDisposable
 
         fog.Length = maximum - fog.Minimum;
         fog.Length.w = Mathf.Max(0.000001f, fog.Length.w);
-        applied = true;
-        fog.Write();
+        return fog;
     }
 
     private void ApplyLight(Camera renderingCamera)
@@ -377,7 +388,10 @@ internal sealed class GachaEnvironment : IDisposable
         receivers.Clear();
     }
 
-    private static void WriteDirt((Color Color, Color Rim, Color Toon) dirt)
+    internal static (Color Color, Color Rim, Color Toon) ReadDirt() =>
+        (Shader.GetGlobalColor(DirtColor), Shader.GetGlobalColor(DirtRim), Shader.GetGlobalColor(DirtToon));
+
+    internal static void WriteDirt((Color Color, Color Rim, Color Toon) dirt)
     {
         Shader.SetGlobalColor(DirtColor, dirt.Color);
         Shader.SetGlobalColor(DirtRim, dirt.Rim);
@@ -419,6 +433,37 @@ internal sealed class GachaEnvironment : IDisposable
             light.transform.rotation = Rotation;
             light.color = Color;
             light.enabled = Enabled;
+        }
+    }
+
+    internal struct LightmapColors
+    {
+        private static readonly int ColorId = Shader.PropertyToID("_Global_LightmapColor");
+        private static readonly int ShadowId = Shader.PropertyToID("_Global_LightmapShadowColor");
+        private static readonly int AddId = Shader.PropertyToID("_Global_LightmapDensityAddColor");
+        private static readonly int ModulateId = Shader.PropertyToID("_Global_LightmapModulateColor");
+        private Color color, shadow, add, modulate;
+
+        internal static LightmapColors From(TrainingEnvParam.LightmapSettings settings)
+        {
+            var doubled = settings.LightmapDensityColor * 2f;
+            return new LightmapColors { color = settings.LightmapColor, shadow = settings.LightmapShadowColor,
+                add = doubled * Mathf.Max(settings.LightmapMinDensity, 1f - settings.LightmapDensity),
+                modulate = doubled * settings.LightmapDensity };
+        }
+
+        internal static LightmapColors Read() => new LightmapColors
+        {
+            color = Shader.GetGlobalColor(ColorId), shadow = Shader.GetGlobalColor(ShadowId),
+            add = Shader.GetGlobalColor(AddId), modulate = Shader.GetGlobalColor(ModulateId)
+        };
+
+        internal void Write()
+        {
+            Shader.SetGlobalColor(ColorId, color);
+            Shader.SetGlobalColor(ShadowId, shadow);
+            Shader.SetGlobalColor(AddId, add);
+            Shader.SetGlobalColor(ModulateId, modulate);
         }
     }
 

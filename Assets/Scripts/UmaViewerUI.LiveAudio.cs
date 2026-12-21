@@ -102,7 +102,9 @@ public partial class UmaViewerUI
             if (bar == null)
                 return;
 
-            LiveRenderUI.Text("语音选择：", bar, new Vector2(-295f, 0f), new Vector2(90f, 28f), 18);
+            var voiceLabel = LiveRenderUI.Text(UiLocalization.T("Voice Selector:"), bar, new Vector2(-295f, 0f), new Vector2(90f, 28f), 18);
+            voiceLabel.resizeTextForBestFit = true;
+            voiceLabel.resizeTextMaxSize = 18;
 
             _vocalModeDropdown = CreateDropdown(bar, new Vector2(-165f, 0f), new Vector2(160f, 34f));
 

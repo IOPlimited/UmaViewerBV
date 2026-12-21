@@ -9,7 +9,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// 临时审计脚本：把工程里所有 TMP 字体资产的真实状态打到 log 里。
+/// 将工程中所有 TMP 字体资源的状态写入日志。
 /// 用法（batchmode）：
 ///   Unity.exe -batchmode -nographics -quit -projectPath . -executeMethod FontAudit.Run -logFile audit.log
 /// </summary>

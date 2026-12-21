@@ -27,6 +27,9 @@ namespace Gallop.RenderPipeline
         {
             var cmd = CommandBufferPool.Get(opaque ? "Gallop opaque" : "Gallop transparent");
             bool flip = data.cameraData.IsCameraProjectionMatrixFlipped();
+            if (!opaque && forwardTags != null && renderPassEvent <= RenderPassEvent.BeforeRenderingPostProcessing &&
+                data.cameraData.camera.TryGetComponent<CameraData>(out var owner))
+                owner.ResolveOpaqueStencil?.Invoke(cmd, owner);
             cmd.SetGlobalVector("_DrawObjectPassData", new Vector4(0, 0, 0, opaque ? 1 : 0));
             cmd.SetGlobalVector("_ScaleBiasRt", flip ? new Vector4(-1, 1, -1, 1) : new Vector4(1, 0, 1, 1));
             context.ExecuteCommandBuffer(cmd); CommandBufferPool.Release(cmd);

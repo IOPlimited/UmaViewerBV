@@ -12,15 +12,18 @@ namespace Gallop.Live
     public readonly struct LiveFacialParts
     {
         readonly FacialPartsData[] authored;
+        readonly FaceParts[] direct;
         readonly int id;
         readonly float weight;
         readonly int maxId;
         readonly bool fromId;
         internal LiveFacialParts(FacialPartsData[] data, int max)
-        { authored = data; id = 0; weight = 0; maxId = max; fromId = false; }
+        { authored = data; direct = null; id = 0; weight = 0; maxId = max; fromId = false; }
         internal LiveFacialParts(int part, float value)
-        { authored = null; id = part; weight = value; maxId = 0; fromId = true; }
-        public int Count => fromId ? 1 : authored == null ? 0 : authored.Length;
+        { authored = null; direct = null; id = part; weight = value; maxId = 0; fromId = true; }
+        public LiveFacialParts(FaceParts[] parts)
+        { authored = null; direct = parts; id = 0; weight = 0; maxId = 0; fromId = false; }
+        public int Count => fromId ? 1 : direct != null ? direct.Length : authored == null ? 0 : authored.Length;
         public FaceParts this[int index]
         {
             get
@@ -30,6 +33,7 @@ namespace Gallop.Live
                     if (index != 0) throw new IndexOutOfRangeException();
                     return new FaceParts { _faceParts = id, _weight = weight };
                 }
+                if (direct != null) return direct[index];
                 var part = authored[index];
                 if (part.FacialPartsId < 0 || part.FacialPartsId > maxId)
                     throw new KeyNotFoundException("Original facial part ID: " + part.FacialPartsId);

@@ -109,6 +109,14 @@ namespace Gallop
             ChangeMorphEffect();
         }
 
+        internal void SetStoryCheek(int type, float weight)
+        {
+            if (CheekMorph == null) return;
+            for (int index = 0; index < CheekMorph.BindProperties.Count; index++)
+                CheekMorph.BindProperties[index].Value = index == type - 1 ? weight : 0f;
+            ProcessExtraMorph(CheekMorph);
+        }
+
         public void RestoreLiveSystemTextSources()
         {
             // StopSystemText sets each native force flag so unchanged ordinary

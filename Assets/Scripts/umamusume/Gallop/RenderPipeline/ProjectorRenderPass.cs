@@ -40,6 +40,9 @@ namespace Gallop.RenderPipeline
         }
 
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+            => Draw(context, ref renderingData, uint.MaxValue);
+
+        internal void Draw(ScriptableRenderContext context, ref RenderingData renderingData, uint renderingLayers)
         {
             Camera camera = renderingData.cameraData.camera;
             if ((_projectors == null && _mirrorBallProjectors == null) || camera == null) return;
@@ -75,7 +78,7 @@ namespace Gallop.RenderPipeline
                         DrawingSettings drawing = CreateDrawingSettings(ReceiverTag, ref renderingData, SortingCriteria.CommonOpaque);
                         drawing.perObjectData = PerObjectData.None;
                         drawing.overrideMaterial = source.Material;
-                        FilteringSettings filter = new FilteringSettings(RenderQueueRange.all, layerMask);
+                        FilteringSettings filter = new FilteringSettings(RenderQueueRange.all, layerMask, renderingLayers);
                         for (int pass = 0; pass < source.Material.passCount; pass++)
                         {
                             drawing.overrideMaterialPassIndex = pass;

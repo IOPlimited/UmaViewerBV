@@ -136,6 +136,16 @@ public class UmaAssetManager : MonoBehaviour
     }
 
     private static List<UmaDatabaseEntry> capturedLoads;
+    // Components and their coroutines can acquire resources after scene setup.
+    // Explicit preload scopes retain their own references; the active scene
+    // owner receives only acquisitions made outside those scopes.
+    internal static event Action<UmaDatabaseEntry> UntrackedAcquisition;
+
+    private static void RecordAcquisition(UmaDatabaseEntry entry)
+    {
+        if (capturedLoads != null) capturedLoads.Add(entry);
+        else UntrackedAcquisition?.Invoke(entry);
+    }
 
     internal static void LoadTracked(List<UmaDatabaseEntry> loads, Action action)
     {
@@ -158,6 +168,23 @@ public class UmaAssetManager : MonoBehaviour
         loads.Clear();
     }
 
+    internal static Dictionary<string, int> CaptureReferenceCounts() => instance.Handles
+        .ToDictionary(pair => pair.Key, pair => pair.Value.RefCount, StringComparer.OrdinalIgnoreCase);
+
+    // Live components release some acquisitions on destruction. Release only
+    // the remaining sequence references, preserving the preview's resources.
+    internal static void ReleaseTracked(List<UmaDatabaseEntry> loads, IReadOnlyDictionary<string, int> retained)
+    {
+        for (int i = loads.Count - 1; i >= 0; i--)
+        {
+            string key = NormalizeName(loads[i].Name);
+            retained.TryGetValue(key, out int minimum);
+            if (instance && instance.Handles.TryGetValue(key, out var handle) && handle.RefCount > minimum)
+                Dereference(key, false, false);
+        }
+        loads.Clear();
+    }
+
     public static AssetBundle LoadAssetBundle(UmaDatabaseEntry entry, bool neverUnload = false, bool isRecursive = true)
     {
         if (instance == null || entry == null)
@@ -169,13 +196,13 @@ public class UmaAssetManager : MonoBehaviour
             {
                 UmaDatabaseEntry request = requests[i];
                 if (request != null && AcquireOne(request, neverUnload))
-                    capturedLoads?.Add(request);
+                    RecordAcquisition(request);
             }
         }
         else
         {
             if (AcquireOne(entry, neverUnload))
-                capturedLoads?.Add(entry);
+                RecordAcquisition(entry);
         }
 
         return Get(entry);
@@ -482,44 +509,43 @@ public class UmaAssetManager : MonoBehaviour
     {
         if (entry == null)
             return new List<UmaDatabaseEntry>();
-        UmaDatabaseEntry dependencyEntry = ResolveLaserCandidateIfMissing(main, entry);
-        if (dependencyEntry == null || string.IsNullOrEmpty(dependencyEntry.Prerequisites))
-            return new List<UmaDatabaseEntry>
-            {
-                entry
-            };
-        if (entry.CachedPrerequisites != null)
-        {
-            return new List<UmaDatabaseEntry>
-            {
-                entry
-            }.Concat(entry.CachedPrerequisites).ToList();
-        }
+        var result = new List<UmaDatabaseEntry>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        Collect(entry);
+        entry.CachedPrerequisites = result.Skip(1).ToList();
+        return result;
 
-        List<UmaDatabaseEntry> prerequisites = new List<UmaDatabaseEntry>();
-        string[] dependencyNames = dependencyEntry.Prerequisites.Split(';');
-        for (int i = 0; i < dependencyNames.Length; i++)
+        void Collect(UmaDatabaseEntry current)
         {
-            string dependencyName = dependencyNames[i]?.Trim();
-            if (string.IsNullOrEmpty(dependencyName))
-                continue;
-            if (main == null || main.AbList == null || !main.AbList.TryGetValue(dependencyName, out UmaDatabaseEntry dependency) || dependency == null)
+            if (!visited.Add(current.Name))
+                return;
+            result.Add(current);
+            if (current.CachedPrerequisites != null)
             {
-                Debug.LogWarning($"[SearchAB] Missing prerequisite '{dependencyName}' for '{dependencyEntry.Name}'");
-                continue;
+                foreach (var cached in current.CachedPrerequisites)
+                    if (visited.Add(cached.Name))
+                        result.Add(cached);
+                return;
             }
-
-            prerequisites.AddRange(SearchAB(main, dependency));
+            var dependencyEntry = ResolveLaserCandidateIfMissing(main, current);
+            if (dependencyEntry == null || string.IsNullOrEmpty(dependencyEntry.Prerequisites))
+                return;
+            foreach (string name in dependencyEntry.Prerequisites.Split(';'))
+            {
+                string dependencyName = name?.Trim();
+                if (string.IsNullOrEmpty(dependencyName))
+                    continue;
+                if (main == null || main.AbList == null || !main.AbList.TryGetValue(dependencyName, out var dependency) || dependency == null)
+                {
+                    Debug.LogWarning($"[SearchAB] Missing prerequisite '{dependencyName}' for '{dependencyEntry.Name}'");
+                    continue;
+                }
+                Collect(dependency);
+            }
+            var referenceDependency = UmaAssetBundleReferenceFallback.GetDependency(main, current);
+            if (referenceDependency != null)
+                Collect(referenceDependency);
         }
-
-        var referenceDependency = UmaAssetBundleReferenceFallback.GetDependency(main, entry);
-        if (referenceDependency != null && !prerequisites.Any(dependency => dependency.Name == referenceDependency.Name))
-            prerequisites.AddRange(SearchAB(main, referenceDependency));
-        entry.CachedPrerequisites = prerequisites;
-        return new List<UmaDatabaseEntry>
-        {
-            entry
-        }.Concat(prerequisites).ToList();
     }
 
     private static UmaDatabaseEntry ResolveLaserCandidateIfMissing(UmaViewerMain main, UmaDatabaseEntry entry)

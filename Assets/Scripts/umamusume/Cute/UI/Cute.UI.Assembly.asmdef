@@ -1,0 +1,6 @@
+{
+    "name": "Cute.UI.Assembly",
+    "rootNamespace": "Cute.UI",
+    "references": [],
+    "autoReferenced": true
+}

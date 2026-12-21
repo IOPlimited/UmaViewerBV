@@ -32,23 +32,42 @@ public partial class UmaViewerUI
     private readonly Stack<IEnumerator> gachaSteps = new Stack<IEnumerator>();
     private bool gachaReady;
     private GachaCutInPlayer.ReplayResources gachaReplayResources;
-    private Slider gachaPlaybackProgress;
-    private SliderControl gachaPlaybackControl;
-    private RectTransform gachaPlaybackBar;
-    private Text gachaPlaybackSeconds;
-    private Canvas gachaControlsCanvas;
+    private CutInPlaybackBar gachaControls;
     private FreeCam gachaFreeCamera;
-    private Text gachaCameraLabel;
+    private PlaybackSettings gachaSettings;
     private Text gachaFallbackName;
-    private Text gachaCameraHelp;
-    private bool gachaPaused;
     private bool gachaSeeking;
     private int gachaPlaybackTick;
     private int gachaDurationTicks;
     private int gachaRequestedTick = -1;
     private readonly List<GachaCutInPlayer.PlaybackState> gachaPlaybackStates = new List<GachaCutInPlayer.PlaybackState>();
 #if UNITY_ANDROID && !UNITY_EDITOR
-    private ScreenOrientation gachaReturnOrientation;
+    private ScreenOrientation? cutInReturnOrientation;
+
+    private IEnumerator RotateForCutIn(bool landscape)
+    {
+        // Consecutive cuts share the orientation that was active before playback.
+        cutInReturnOrientation ??= Screen.orientation;
+        var horizontal = Screen.orientation == ScreenOrientation.LandscapeRight
+            ? ScreenOrientation.LandscapeRight : ScreenOrientation.LandscapeLeft;
+        Screen.orientation = landscape ? horizontal : ScreenOrientation.Portrait;
+        float deadline = Time.realtimeSinceStartup + 5f;
+        do
+        {
+            yield return null;
+            if (Screen.width > 0 && Screen.height > 0 &&
+                (landscape ? Screen.width >= Screen.height : Screen.height >= Screen.width))
+                yield break;
+        } while (Time.realtimeSinceStartup < deadline);
+        throw new TimeoutException($"Android did not switch to {(landscape ? "landscape" : "portrait")} for CutIn playback.");
+    }
+
+    private void RestoreCutInOrientation()
+    {
+        if (!cutInReturnOrientation.HasValue) return;
+        Screen.orientation = cutInReturnOrientation.Value;
+        cutInReturnOrientation = null;
+    }
 #endif
     internal bool IsGachaPlaybackActive => gachaActive;
     private RenderTexture GachaPlaybackTexture => gachaFreeCamera ? gachaFreeTexture : gachaTexture;
@@ -121,12 +140,8 @@ public partial class UmaViewerUI
     private void OpenGachaPlayback(IReadOnlyList<int> cards, int opening,
         IReadOnlyList<GachaCutInLoader.Selection> selections, LiveCharacterLoadData openingActor = null)
     {
-        if (gachaActive || UmaAssetManager.LoadCoroutine != null)
+        if (gachaActive || storyPlaying || UmaAssetManager.LoadCoroutine != null)
             return;
-#if UNITY_ANDROID && !UNITY_EDITOR
-        gachaReturnOrientation = Screen.orientation;
-        Screen.orientation = ScreenOrientation.Portrait;
-#endif
         gachaActive = true;
         gachaSetPlayback = selections != null;
         gachaSteps.Push(PlayGachaCutIn(cards, opening, selections, openingActor));
@@ -173,18 +188,10 @@ public partial class UmaViewerUI
     {
         var loading = UmaSceneController.instance;
         yield return loading.ShowLoadingScreen();
-        var renderSize = new Vector2Int(GachaWidth, GachaHeight);
 #if UNITY_ANDROID && !UNITY_EDITOR
-        float orientationDeadline = Time.realtimeSinceStartup + 5f;
-        while (Screen.width > Screen.height)
-        {
-            if (Time.realtimeSinceStartup >= orientationDeadline)
-                throw new TimeoutException("Android did not switch to portrait for CutIn playback.");
-            yield return null;
-        }
-        yield return null;
-        renderSize = GetGachaRenderSize(Screen.width, Screen.height);
+        yield return RotateForCutIn(false);
 #endif
+        var renderSize = CutInRenderSize();
         loading.CavansInstance.GetComponent<Canvas>().sortingOrder = 600;
         gachaProgressCanvas = loading.LoadingProgressPanel.GetComponentInParent<Canvas>();
         gachaProgressOrder = gachaProgressCanvas.sortingOrder;
@@ -304,19 +311,19 @@ public partial class UmaViewerUI
         {
             yield return null;
             if (Input.GetKeyDown(KeyCode.Space))
-                gachaPlaybackControl.TogglePause();
+                gachaControls.Control.TogglePause();
 #if !UNITY_ANDROID || UNITY_EDITOR
             if (Input.GetKeyDown(KeyCode.C))
-                ToggleGachaFreeCamera();
+                SetGachaFreeCamera(!gachaFreeCamera);
             if (gachaFreeCamera && Input.GetKeyDown(KeyCode.Home))
                 ResetGachaFreeCamera();
 #endif
-            if (gachaPlaybackControl.is_Outed)
+            if (gachaControls.Control.is_Outed)
             {
-                int releasedTick = Mathf.RoundToInt(gachaPlaybackProgress.value * gachaDurationTicks);
+                int releasedTick = Mathf.RoundToInt(gachaControls.Progress.value * gachaDurationTicks);
                 if (releasedTick != gachaPlaybackTick)
                     gachaRequestedTick = releasedTick;
-                gachaPlaybackControl.is_Outed = false;
+                gachaControls.Control.is_Outed = false;
                 if (gachaFreeCamera && EventSystem.current)
                     EventSystem.current.SetSelectedGameObject(null);
             }
@@ -325,7 +332,7 @@ public partial class UmaViewerUI
                 SeekGachaPlayback();
                 elapsed = 0f;
             }
-            bool paused = gachaPaused || gachaPlaybackControl.IsDragging;
+            bool paused = gachaControls.Held;
             gachaPlayer.SetAudioPaused(paused);
             UpdateGachaPlaybackBar();
             if (paused)
@@ -412,7 +419,7 @@ public partial class UmaViewerUI
         }
         gachaPlayer.RenderFrame(GachaPlaybackTexture);
         gachaFade.color = gachaPlayer.Fade;
-        gachaPlayer.SetAudioPaused(gachaPaused || gachaPlaybackControl.IsDragging);
+        gachaPlayer.SetAudioPaused(gachaControls.Held);
         gachaPlayer.SynchronizeAudio();
         gachaPlayer.SetMuted(false);
         gachaSeeking = false;
@@ -420,113 +427,28 @@ public partial class UmaViewerUI
 
     private void CreateGachaPlaybackBar()
     {
-        var controls = new GameObject("CutIn controls", typeof(RectTransform), typeof(Canvas),
-            typeof(CanvasScaler), typeof(GraphicRaycaster));
-        gachaControlsCanvas = controls.GetComponent<Canvas>();
-        gachaControlsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        gachaControlsCanvas.sortingOrder = gachaCanvas.sortingOrder + 1;
-        var scaler = controls.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(800f, 600f);
-        scaler.matchWidthOrHeight = .5f;
-        gachaPlaybackBar = new GameObject("CutIn playback controls", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        gachaPlaybackBar.SetParent(controls.transform, false);
-        gachaPlaybackBar.anchorMin = Vector2.zero;
-        gachaPlaybackBar.anchorMax = new Vector2(1f, 0f);
-        gachaPlaybackBar.pivot = new Vector2(.5f, 0f);
-        gachaPlaybackBar.sizeDelta = new Vector2(0f, 25f);
-        gachaPlaybackBar.GetComponent<Image>().color = Color.clear;
-        gachaPlaybackProgress = SliderControl.CreateProgressBar(gachaPlaybackBar);
-        gachaPlaybackControl = gachaPlaybackProgress.GetComponent<SliderControl>();
-        gachaPlaybackControl.PauseRequested = () =>
-        {
-            gachaPaused = !gachaPaused;
-            gachaPlaybackControl.SetPaused(gachaPaused);
-            gachaPlayer?.SetAudioPaused(gachaPaused || gachaPlaybackControl.IsDragging || gachaSeeking);
-        };
-        var pauseButton = gachaPlaybackControl.PauseButton;
-#if UNITY_ANDROID && !UNITY_EDITOR
-        pauseButton.gameObject.SetActive(true);
-#endif
-        pauseButton.onClick = new Button.ButtonClickedEvent();
-        pauseButton.onClick.AddListener(gachaPlaybackControl.TogglePause);
-        gachaPlaybackSeconds = LiveViewerUI.CreateProgressSeconds(gachaPlaybackBar);
-#if !UNITY_ANDROID || UNITY_EDITOR
-        gachaCameraLabel = CreateGachaCameraButton("Free Camera", 8f, 130f, ToggleGachaFreeCamera);
-        CreateGachaCameraButton("Reset", 142f, 54f, ResetGachaFreeCamera);
-        gachaCameraHelp = LiveViewerUI.CreateProgressText("Camera controls", (RectTransform)controls.transform,
-            Config.Instance.Language == Language.Cn ? HachimiGachaResources.Font : null);
-        gachaCameraHelp.rectTransform.anchorMin = gachaCameraHelp.rectTransform.anchorMax = new Vector2(0f, 0f);
-        gachaCameraHelp.rectTransform.pivot = Vector2.zero;
-        gachaCameraHelp.rectTransform.anchoredPosition = new Vector2(8f, 32f);
-        gachaCameraHelp.rectTransform.sizeDelta = new Vector2(400f, 48f);
-        gachaCameraHelp.fontSize = 14;
-        gachaCameraHelp.alignment = TextAnchor.LowerLeft;
-        gachaCameraHelp.text = UiLocalization.T("C: camera mode | Home: reset to current shot\nWASD: move | Q/E, R/F: height | Shift: faster\nHold right mouse: look | Wheel: move forward/back");
-        gachaCameraHelp.gameObject.SetActive(false);
-#endif
-        gachaPlaybackProgress.onValueChanged.AddListener(value =>
+        gachaControls = new CutInPlaybackBar("CutIn", gachaCanvas.sortingOrder + 1, value =>
         {
             gachaRequestedTick = Mathf.Clamp(Mathf.RoundToInt(value * gachaDurationTicks), 0, gachaDurationTicks);
-            UpdateGachaPlaybackSeconds(gachaRequestedTick);
-        });
-        if (gachaSetPlayback)
+            gachaControls.SetTime(gachaRequestedTick * GachaStep, gachaDurationTicks * GachaStep);
+        }, held => gachaPlayer?.SetAudioPaused(held || gachaSeeking));
+        gachaSettings = new PlaybackSettings(gachaControls.Bar, visible =>
         {
-            pauseButton.transform.SetParent(gachaPlaybackBar, false);
-            gachaPlaybackProgress.gameObject.SetActive(false);
-            gachaPlaybackSeconds.text = "";
-        }
+            gachaPlayer.SetSubtitles(visible);
+            gachaPlayer.RenderFrame(GachaPlaybackTexture);
+        }, SetGachaFreeCamera, ResetGachaFreeCamera);
+        if (gachaSetPlayback) gachaControls.HideTimeline();
         UpdateGachaPlaybackBar();
     }
 
-    private void UpdateGachaPlaybackBar()
-    {
-        if (!gachaSetPlayback && !gachaPlaybackControl.IsDragging && gachaRequestedTick < 0)
-            gachaPlaybackProgress.SetValueWithoutNotify((float)gachaPlaybackTick / gachaDurationTicks);
-        float current = gachaPlaybackControl.IsDragging || gachaRequestedTick >= 0
-            ? gachaPlaybackProgress.value * gachaDurationTicks : gachaPlaybackTick;
-        if (!gachaSetPlayback)
-            UpdateGachaPlaybackSeconds(current);
-#if UNITY_ANDROID && !UNITY_EDITOR
-        bool visible = true;
-#else
-        bool visible = gachaPaused || gachaPlaybackControl.IsDragging;
-#endif
-        gachaPlaybackBar.anchoredPosition = new Vector2(0f, visible ? 0f : -gachaPlaybackBar.rect.height);
-    }
+    private void UpdateGachaPlaybackBar() => gachaControls.Refresh(
+        gachaPlaybackTick * GachaStep, gachaDurationTicks * GachaStep, gachaSettings, gachaRequestedTick >= 0);
 
-    private void UpdateGachaPlaybackSeconds(float tick)
-    {
-        gachaPlaybackSeconds.text = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-            "{0:F1}s / {1:F1}s", Mathf.Floor(tick * GachaStep * 10f) / 10f,
-            Mathf.Floor(gachaDurationTicks * GachaStep * 10f) / 10f);
-    }
-
-    private Text CreateGachaCameraButton(string label, float left, float width, UnityEngine.Events.UnityAction action)
-    {
-        var button = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
-        var rect = (RectTransform)button.transform;
-        rect.SetParent(gachaPlaybackBar, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0f, .5f);
-        rect.pivot = new Vector2(0f, .5f);
-        rect.anchoredPosition = new Vector2(left, 0f);
-        rect.sizeDelta = new Vector2(width, 22f);
-        button.GetComponent<Image>().color = new Color(.15f, .15f, .15f, .9f);
-        button.GetComponent<Button>().onClick.AddListener(action);
-        var text = LiveViewerUI.CreateProgressText("Label", rect,
-            Config.Instance.Language == Language.Cn ? HachimiGachaResources.Font : null);
-        text.rectTransform.anchorMin = Vector2.zero;
-        text.rectTransform.anchorMax = Vector2.one;
-        text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
-        text.text = UiLocalization.T(label);
-        return text;
-    }
-
-    private void ToggleGachaFreeCamera()
+    private void SetGachaFreeCamera(bool enabled)
     {
         if (!gachaReady || gachaPlayer == null)
             return;
-        if (gachaFreeCamera)
+        if (!enabled)
         {
             gachaPlayer.ObservationView = null;
             gachaFreeCamera.enabled = false;
@@ -535,35 +457,32 @@ public partial class UmaViewerUI
         }
         else
         {
-            if (!gachaFreeTexture)
-            {
-                float scale = Mathf.Min(1f, (float)GachaWidth / Mathf.Min(Screen.width, Screen.height));
-                gachaFreeTexture = new RenderTexture(Mathf.RoundToInt(Screen.width * scale),
-                    Mathf.RoundToInt(Screen.height * scale), 24) { name = "CutIn free view" };
-                gachaFreeTexture.Create();
-            }
-            var observer = new GameObject("CutIn free camera");
-            observer.transform.SetParent(gachaPlayer.CaptureCamera.transform.parent, false);
-            gachaFreeCamera = observer.AddComponent<FreeCam>();
-            gachaFreeCamera.movementSpeed = 2f;
-            gachaFreeCamera.fastMovementSpeed = 10f;
-            gachaFreeCamera.zoomSensitivity = 2f;
-            gachaFreeCamera.fastZoomSensitivity = 10f;
-            gachaFreeCamera.UseUnscaledTime = true;
-            gachaFreeCamera.InputAllowed = () => gachaReady && Application.isFocused &&
-                !gachaPlaybackControl.IsDragging && !RectTransformUtility.RectangleContainsScreenPoint(
-                    gachaPlaybackBar, Input.mousePosition);
+            gachaFreeCamera = FreeCam.CreateObserver(gachaPlayer.CaptureCamera.transform.parent,
+                () => gachaReady && Application.isFocused && !gachaControls.Control.IsDragging &&
+                    !RectTransformUtility.RectangleContainsScreenPoint(gachaControls.Bar, Input.mousePosition));
             ResetGachaFreeCamera();
-            gachaPlayer.ObservationView = observer.transform;
+            gachaPlayer.ObservationView = gachaFreeCamera.transform;
         }
-        gachaViewport.texture = GachaPlaybackTexture;
-        gachaViewport.GetComponent<AspectRatioFitter>().aspectRatio = gachaFreeCamera
-            ? (float)Screen.width / Screen.height : (float)gachaTexture.width / gachaTexture.height;
-        gachaCameraLabel.text = UiLocalization.T(gachaFreeCamera ? "Animation Camera" : "Free Camera");
-        gachaCameraHelp.gameObject.SetActive(gachaFreeCamera);
+        SetCutInViewport(gachaViewport, gachaTexture, ref gachaFreeTexture, enabled);
+        gachaSettings.SetCamera(enabled);
         if (EventSystem.current)
             EventSystem.current.SetSelectedGameObject(null);
         gachaPlayer.RenderFrame(GachaPlaybackTexture);
+    }
+
+    private static RenderTexture SetCutInViewport(RawImage viewport, RenderTexture normal, ref RenderTexture free, bool enabled)
+    {
+        if (enabled && !free)
+        {
+            float scale = Mathf.Min(1f, (float)GachaWidth / Mathf.Min(Screen.width, Screen.height));
+            free = new RenderTexture(Mathf.RoundToInt(Screen.width * scale),
+                Mathf.RoundToInt(Screen.height * scale), 24) { name = "CutIn free view" };
+            free.Create();
+        }
+        var texture = enabled ? free : normal;
+        viewport.texture = texture;
+        viewport.GetComponent<AspectRatioFitter>().aspectRatio = (float)texture.width / texture.height;
+        return texture;
     }
 
     private void ResetGachaFreeCamera()
@@ -571,11 +490,8 @@ public partial class UmaViewerUI
         if (!gachaFreeCamera || gachaPlayer == null)
             return;
         var camera = gachaPlayer.CaptureCamera;
-        gachaFreeCamera.StopLooking();
-        gachaFreeCamera.transform.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
+        gachaFreeCamera.ResetTo(camera);
         gachaPlayer.ObservationFieldOfView = camera.fieldOfView;
-        if (EventSystem.current)
-            EventSystem.current.SetSelectedGameObject(null);
     }
 
     private void TapGachaPlayback()
@@ -606,6 +522,15 @@ public partial class UmaViewerUI
             SceneManager.sceneLoaded -= ShowFailure;
             Instance.ShowMessage(message, UIMessageType.Error);
         }
+    }
+
+    private static Vector2Int CutInRenderSize()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        return GetGachaRenderSize(Screen.width, Screen.height);
+#else
+        return new Vector2Int(GachaWidth, GachaHeight);
+#endif
     }
 
     internal static Vector2Int GetGachaRenderSize(int width, int height)
@@ -679,8 +604,7 @@ public partial class UmaViewerUI
         gachaReady = false;
         gachaSetPlayback = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
-        if (wasActive)
-            Screen.orientation = gachaReturnOrientation;
+        if (wasActive) RestoreCutInOrientation();
 #endif
         if (gachaLoad != null)
             StopCoroutine(gachaLoad);
@@ -694,22 +618,13 @@ public partial class UmaViewerUI
         gachaPlayer = null;
         gachaReplayResources?.Dispose();
         gachaReplayResources = null;
-        gachaPaused = gachaSeeking = false;
+        gachaSeeking = false;
         gachaPlaybackTick = gachaDurationTicks = 0;
         gachaRequestedTick = -1;
         gachaPlaybackStates.Clear();
-        gachaPlaybackProgress = null;
-        gachaPlaybackControl = null;
-        gachaPlaybackBar = null;
-        gachaPlaybackSeconds = null;
-        gachaCameraLabel = null;
-        gachaCameraHelp = null;
-        if (gachaControlsCanvas)
-        {
-            gachaControlsCanvas.gameObject.SetActive(false);
-            Destroy(gachaControlsCanvas.gameObject);
-        }
-        gachaControlsCanvas = null;
+        gachaSettings = null;
+        gachaControls?.Close();
+        gachaControls = null;
         if (gachaPresentation)
             Destroy(gachaPresentation);
         gachaPresentation = null;

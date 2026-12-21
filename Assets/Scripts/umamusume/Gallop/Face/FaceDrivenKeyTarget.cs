@@ -15,7 +15,7 @@ namespace Gallop
         // PMX samples the authored transform rules without entering the Live timeline.
         internal bool ExportNativeFaceProperties;
         private bool NativeFaceProperties => Container.IsLive || ExportNativeFaceProperties;
-        private bool NativeFaceScale => NativeFaceProperties || Container.IsGachaPreview;
+        private bool NativeFaceScale => NativeFaceProperties || Container.IsManuallyDriven;
         [NonSerialized]
         public Live.LiveEyeTraceController LiveEyeTrace;
         public List<EyeTarget> _eyeTarget;
@@ -82,7 +82,15 @@ namespace Gallop
                     morph.direction = j > 0;
                     morph.name = "Ear_" + i + "_" + (morph.direction ? "L" : "R");
                     morph.tag = Enum.GetName(typeof(EarType), i);
-                    morph.trsArray = _earTarget[i]._faceGroupInfo[j]._trsArray;
+                    morph.trsArray = _earTarget[i]._faceGroupInfo[j]._trsArray.Select(source => new TrsArray
+                    {
+                        _path = source._path,
+                        _isValidScaleTransform = source._isValidScaleTransform,
+                        _position = source._position,
+                        _scale = source._scale,
+                        _rotation = source._rotation,
+                        IsOverrideTarget = source.IsOverrideTarget
+                    }).ToList();
                     foreach (TrsArray trs in morph.trsArray)
                     {
                         Objs.TryGetValue(trs._path, out trs.transform);
@@ -437,9 +445,14 @@ namespace Gallop
                 OverrideFace(Container.FaceOverrideData, blinkPose);
             }
 
+            bool manga = MangaMorph != null && MangaMorph.BindProperties[1].Value > 0f;
             foreach (var morph in EyeMorphs)
-                ProcessMorph(morph, EyeWeight(morph, blinkPose));
+                if (!manga || morph.index != (int)FaceEyeType.EyeHideA)
+                    ProcessMorph(morph, EyeWeight(morph, blinkPose));
             ProcessLiveTargetOverrides(EyeMorphs, BaseREyeMorph, BaseLEyeMorph);
+            if (manga)
+                foreach (var morph in EyeMorphs)
+                    if (morph.index == (int)FaceEyeType.EyeHideA) ProcessMorph(morph, 1f);
             ApplyRotationEye();
         }
 
@@ -517,19 +530,20 @@ namespace Gallop
                     return;
                 bool ear = Container.IsLive && EarMorphs.Contains(morph);
                 float manualWeight = inputWeight ?? morph.weight;
-                if (!ear && manualWeight == 0 && (!isOverride || morph.OverrideType == OverrideType.None))
+                if (!ear && manualWeight <= 0f && (!isOverride || morph.OverrideType == OverrideType.None))
                     return;
                 if (ear && !LiveEarState.Weights.ActiveTypes.Contains(morph.index) && (!isOverride || morph.OverrideType == OverrideType.None))
                     return;
                 var weight = (isOverride && morph.OverrideType == OverrideType.Override ? morph.overrideWeight : manualWeight);
-                bool scaleCutInFace = Container.IsGachaPreview && !EarMorphs.Contains(morph);
+                bool scaleCutInFace = Container.IsManuallyDriven && !EarMorphs.Contains(morph);
                 for (int bone = 0; bone < morph.trsArray.Count; bone++)
                 {
                     var trs = morph.trsArray[bone];
                     if (Container.IsLive && !ear && trs.IsOverrideTarget)
                         continue;
                     float boneWeight = ear && (!isOverride || morph.OverrideType == OverrideType.None) ? LiveEarState.Weights.Weights[morph.index * 6 + (morph.direction ? 3 : 0) + bone] : weight;
-                    if (ear && boneWeight <= 0f)
+                    // DrivenKeyComponent.WeightCalcJob skips nonpositive weights after interpolation.
+                    if (boneWeight <= 0f)
                         continue;
                     ApplyMorphTransform(trs, boneWeight, scaleCutInFace);
                 }
@@ -616,6 +630,7 @@ namespace Gallop
         {
             foreach (var property in morph.BindProperties)
             {
+                if (property.BindTearController?.StoryDriven == true) continue;
                 switch (property.Type)
                 {
                     case BindProperty.BindType.Texture:
@@ -732,7 +747,7 @@ namespace Gallop
         public void FacialReset(List<TrsArray> trsArrays)
         {
             {
-                bool scaleCutInFace = Container.IsGachaPreview &&
+                bool scaleCutInFace = Container.IsManuallyDriven &&
                     trsArrays != BaseLEarMorph.trsArray && trsArrays != BaseREarMorph.trsArray;
                 foreach (TrsArray trs in trsArrays)
                 {
@@ -1009,6 +1024,31 @@ namespace Gallop
                 ChangeMorphMouth();
         }
 
+        internal void SetStoryMangame(int action)
+        {
+            // Story uses -1 for off and 0 for its first model. Live reserves 0 for off.
+            if (MangaMorph == null) return;
+            SetLiveMangame(action + 1);
+            ProcessExtraMorph(MangaMorph);
+            ChangeMorphEye();
+        }
+
+        private void SetLiveMangame(int index)
+        {
+            if (MangaMorph == null)
+                return;
+            bool shown = MangaMorph.BindProperties[1].Value > 0f;
+            if (index > 0 ? shown && MangaMorph.BindProperties[0].Value == index - 1 : !shown)
+                return;
+            foreach (var morph in EyeMorphs)
+                if (morph.index == (int)FaceEyeType.EyeHideA)
+                    morph.weight = index > 0 ? 1f : 0f;
+            if (index > 0)
+                MangaMorph.BindProperties[0].Value = index - 1;
+            MangaMorph.BindProperties[1].Value = index > 0 ? 1f : 0f;
+            Container.LiveEyeBlink?.Owner.Clear();
+        }
+
         public bool lockMouth = false;
         public void AlterUpdateFacialNew(ref FacialDataUpdateInfo updateInfo_, float liveTime_)
         {
@@ -1036,7 +1076,6 @@ namespace Gallop
                     ChangeMorphMouth();
             }
 
-            var HasManga = false;
             if (updateInfo_.effect != null)
             {
                 var info = updateInfo_.effect;
@@ -1050,21 +1089,7 @@ namespace Gallop
                     }
                 }
 
-                if (MangaMorph != null)
-                {
-                    var mangatype = info.mangameIndex;
-                    if (mangatype == 0)
-                    {
-                        HasManga = false;
-                        MangaMorph.BindProperties[1].Value = mangatype;
-                    }
-                    else
-                    {
-                        HasManga = true;
-                        MangaMorph.BindProperties[0].Value = mangatype - 1;
-                        MangaMorph.BindProperties[1].Value = 1;
-                    }
-                }
+                SetLiveMangame(info.mangameIndex);
 
                 if (StaticTearMorph != null)
                 {
@@ -1087,6 +1112,7 @@ namespace Gallop
                 }
 
                 ChangeMorphEffect();
+                ChangeMorphEye();
             }
 
             if (LivePartOwnsGroup(updateInfo_.eyeCur, updateInfo_.faceCur))
@@ -1095,8 +1121,6 @@ namespace Gallop
                 bool changed = ApplyLiveFacialGroupWeights(updateInfo_.eyeCur, Gallop.Live.LiveFacialPartGroup.Eye, liveTime_);
                 if (changed)
                 {
-                    EyeMorphs[42].weight = (HasManga ? 1 : 0);
-                    EyeMorphs[43].weight = (HasManga ? 1 : 0);
                     ChangeMorphEye();
                 }
             }

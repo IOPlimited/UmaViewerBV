@@ -10,6 +10,7 @@ internal sealed class GachaCutInProps : IDisposable
 {
     private const int DefaultTrainerGender = 1;
     public const int AttachmentIndex = 7000;
+    public const int AudienceTargetOffset = 8000;
     public const int BackgroundAttachmentIndex = 3000;
     private readonly Transform root;
     private readonly Transform camera;
@@ -22,6 +23,38 @@ internal sealed class GachaCutInProps : IDisposable
     private readonly Dictionary<string, Prop> locators = new Dictionary<string, Prop>(StringComparer.OrdinalIgnoreCase);
 
     public IEnumerable<GameObject> Instances => props.Select(prop => prop.Instance);
+    internal void SetExternalTexture(int index, Texture texture)
+    {
+        // Several copies of a photo book can share a page or cover.
+        bool found = false;
+        foreach (var target in props)
+            if (target.Track.thisList.Any(k => k.IsUseExternalTexture && k.ExternalTextureIndex == index))
+            {
+                target.SetExternalTexture(texture);
+                found = true;
+            }
+        if (!found) throw new InvalidOperationException($"Missing external prop texture slot {index}");
+    }
+
+    internal void SetBookTextures(Texture cover, Texture obi)
+    {
+        SetExternalTexture(0, cover);
+        SetExternalTexture(7, obi);
+        foreach (var prop in props)
+        foreach (var holder in prop.Instance.GetComponentsInChildren<Gallop.AssetHolder>(true))
+        {
+            if (holder._assetTable?.list == null) continue;
+            foreach (var pair in holder._assetTable.list)
+            {
+                if (pair.Value is not GameObject target) continue;
+                if (pair.Key.Contains("cover", StringComparison.OrdinalIgnoreCase))
+                    prop.SetExternalTexture(target, cover);
+                else if (pair.Key.Contains("obi", StringComparison.OrdinalIgnoreCase))
+                    prop.SetExternalTexture(target, obi);
+            }
+        }
+    }
+
     public bool HasColorCorrectionExemptProps { get; private set; }
 
     public Transform FindAttachment(string searchId, string path)
@@ -681,7 +714,7 @@ internal sealed class GachaCutInProps : IDisposable
                 return null;
             if (toon.From.IsLightDirByAttachChara)
             {
-                int slot = Attachment is { AttachIndex: >= 0 and < 1000 } key
+                int slot = Attachment is { AttachIndex: >= 0 and < 1000 or >= AudienceTargetOffset and < 9000 } key
                     ? key.AttachIndex : Track.AttachCharacterIndex;
                 return actorLight(slot);
             }
@@ -714,6 +747,15 @@ internal sealed class GachaCutInProps : IDisposable
                 if (materials.Length > 0 && materials[0])
                     materials[0].renderQueue = depthWrite ? opaqueQueue : opaqueQueue + 1000;
             }
+        }
+
+        internal void SetExternalTexture(Texture texture) => GetOwnedMaterials(0)[0].mainTexture = texture;
+
+        internal void SetExternalTexture(GameObject target, Texture texture)
+        {
+            int index = Array.IndexOf(renderers, target.GetComponent<Renderer>());
+            if (index < 0) throw new InvalidOperationException("Missing book renderer: " + Instance.name);
+            GetOwnedMaterials(index)[0].mainTexture = texture;
         }
 
         private Material[] GetOwnedMaterials(int rendererIndex)

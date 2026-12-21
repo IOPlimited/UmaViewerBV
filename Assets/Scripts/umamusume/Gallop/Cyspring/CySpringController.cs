@@ -853,6 +853,14 @@ namespace Gallop
             }
         }
 
+        internal void RestartSimulation()
+        {
+            // Start with the same hip history as a newly bound model.
+            // A normal cloth reset retains motion from the previous step.
+            SetOwner(_ownerObject, _hipTransform, _modelController);
+            Reset();
+        }
+
         public void Reset()
         {
             _resetFlag = true;

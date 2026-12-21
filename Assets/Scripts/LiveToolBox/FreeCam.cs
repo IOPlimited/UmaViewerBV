@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// A simple free camera to be added to a Unity game object.
@@ -50,6 +49,58 @@ public class FreeCam : MonoBehaviour
     private bool looking = false;
     internal Func<bool> InputAllowed;
     internal bool UseUnscaledTime;
+    internal bool IsLooking => looking;
+    private Func<Camera, bool> observes;
+    private Camera rendering;
+    private Pose savedPose;
+    private float savedFov, fieldOfView;
+
+    internal static FreeCam CreateObserver(Transform parent, Func<bool> inputAllowed, Func<Camera, bool> cameras = null)
+    {
+        var observer = new GameObject("Playback free camera");
+        observer.transform.SetParent(parent, false);
+        var view = observer.AddComponent<FreeCam>();
+        view.movementSpeed = view.zoomSensitivity = 2f;
+        view.fastMovementSpeed = view.fastZoomSensitivity = 10f;
+        view.UseUnscaledTime = true;
+        view.InputAllowed = inputAllowed;
+        if (cameras != null)
+        {
+            view.observes = cameras;
+            RenderPipelineManager.beginCameraRendering += view.BeginCamera;
+            RenderPipelineManager.endCameraRendering += view.EndCamera;
+        }
+        return view;
+    }
+
+    internal void ResetTo(Camera shot)
+    {
+        if (!shot) return;
+        StopLooking();
+        transform.SetPositionAndRotation(shot.transform.position, shot.transform.rotation);
+        fieldOfView = shot.fieldOfView;
+        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+    }
+
+    // Borrow the presentation camera only during its draw. Timeline updates,
+    // seeks and Home always see the original shot, even when playback is paused.
+    private void BeginCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (rendering || !observes(camera)) return;
+        rendering = camera;
+        savedPose = new Pose(camera.transform.position, camera.transform.rotation);
+        savedFov = camera.fieldOfView;
+        camera.transform.SetPositionAndRotation(transform.position, transform.rotation);
+        camera.fieldOfView = fieldOfView;
+    }
+
+    private void EndCamera(ScriptableRenderContext context, Camera camera)
+    {
+        if (!rendering || rendering != camera) return;
+        camera.transform.SetPositionAndRotation(savedPose.position, savedPose.rotation);
+        camera.fieldOfView = savedFov;
+        rendering = null;
+    }
 
     void Update()
     {
@@ -129,6 +180,12 @@ public class FreeCam : MonoBehaviour
 
     void OnDisable()
     {
+        if (observes != null)
+        {
+            RenderPipelineManager.beginCameraRendering -= BeginCamera;
+            RenderPipelineManager.endCameraRendering -= EndCamera;
+            EndCamera(default, rendering);
+        }
         StopLooking();
     }
 

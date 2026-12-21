@@ -87,7 +87,8 @@ namespace Gallop
 #if UNITY_EDITOR
             ActionObserver?.Invoke(parameter,"callback",parameter.InstantiatePrefabInstance!=null?parameter.InstantiatePrefabInstance.GetInstanceID():0);
 #endif
-            var prefab=parameter.InstantiatePrefab!=null?parameter.InstantiatePrefab:loadPrefab(parameter.InstantiatePrefabPath);
+            var prefab=parameter.InstantiatePrefab!=null?parameter.InstantiatePrefab:
+                string.IsNullOrEmpty(parameter.InstantiatePrefabPath)?null:loadPrefab(parameter.InstantiatePrefabPath);
             if(prefab!=null)
             {
                 if(parameter.InstantiatePrefabInstance!=null&&!parameter.KeepPrefabInstance)

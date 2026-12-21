@@ -44,7 +44,7 @@ public static class LiveFormationLoader
             characters.Add(new LiveCharacterLoadData {
                 CharaEntry = source.CharaEntry, CostumeId = source.CostumeId,
                 HeadCostumeId = source.HeadCostumeId, MasterDressId = source.MasterDressId,
-                StartHidden = source.StartHidden
+                StartHidden = source.StartHidden, VocalCharacterId = source.VocalCharacterId
             });
             if (userSlot) selectedIndex++;
         }
@@ -134,6 +134,24 @@ public static class LiveFormationLoader
     // Original Live3DSettings.ApplyCharaExpansion 4e65ce0: the CSV's
     // type13 source indices refer to the unexpanded caller-supplied cast.
     // High/low polygon settings describe model quality, not existence.
+    // Master3dLive.Live3dData type19 / TryGetSwapCharaHeadSubId. Rules are
+    // ordered; dress/position <= 0 match all, character remains an exact match.
+    public static void ApplyAuthoredHeads(LiveEntry live, IList<LiveCharacterLoadData> characters)
+    {
+        foreach (var selected in characters.Select((character, index) => (character, position: index + 1)))
+            foreach (var row in live.LiveSettings)
+            {
+                if (row.Length < 6 || !int.TryParse(row[1], out int type) || type != 19 ||
+                    !int.TryParse(row[2], out int chara) || !int.TryParse(row[3], out int dress) ||
+                    !int.TryParse(row[4], out int position) || !int.TryParse(row[5], out int head)) continue;
+                var character = selected.character;
+                if (character?.CharaEntry == null || character.CharaEntry.Id != chara ||
+                    dress > 0 && character.MasterDressId != dress || position > 0 && selected.position != position) continue;
+                if (head >= 0) character.HeadCostumeId = head.ToString("D2", CultureInfo.InvariantCulture);
+                break;
+            }
+    }
+
     public static int AppendAuthoredCharacters(LiveEntry live,List<LiveCharacterLoadData> characters,
         int capacity,IList<DataRow> dresses=null)
     {

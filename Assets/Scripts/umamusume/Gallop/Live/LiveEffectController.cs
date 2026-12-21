@@ -13,18 +13,21 @@ namespace Gallop.Live
         private readonly Dictionary<int, Effect> effects = new Dictionary<int, Effect>();
         private readonly List<UmaDatabaseEntry> resources = new List<UmaDatabaseEntry>();
         private readonly Transform defaultParent, worldOwner;
-        private readonly Func<int, Transform> characterTransform;
+        private readonly Func<int, int, Transform> characterTransform;
+        private readonly Func<int, int, Transform> propsTransform;
         private readonly Func<string, int, Transform> stageTransform;
         private readonly int normalLayer, excludedColorCorrectionLayer, transparentLayer;
         public Func<Transform> CameraOwner { get; set; }
 
         public LiveEffectController(Transform defaultParent, Transform worldOwner,
-            Func<int, Transform> characterTransform, Func<string, int, Transform> stageTransform,
+            Func<int, int, Transform> characterTransform, Func<int, int, Transform> propsTransform,
+            Func<string, int, Transform> stageTransform,
             int normalLayer, int excludedColorCorrectionLayer, int transparentLayer)
         {
             this.defaultParent = defaultParent;
             this.worldOwner = worldOwner;
             this.characterTransform = characterTransform;
+            this.propsTransform = propsTransform;
             this.stageTransform = stageTransform;
             this.normalLayer = normalLayer;
             this.excludedColorCorrectionLayer = excludedColorCorrectionLayer;
@@ -105,7 +108,7 @@ namespace Gallop.Live
             return null;
         }
 
-        private static GameObject LoadPrefab(AssetBundle bundle, string path)
+        internal static GameObject LoadPrefab(AssetBundle bundle, string path)
         {
             var prefab = bundle.LoadAsset<GameObject>(path);
             if (prefab != null) return prefab;
@@ -138,7 +141,9 @@ namespace Gallop.Live
             if (info.owner == 19) return CameraOwner != null ? CameraOwner() : worldOwner;
             if (info.owner == 22) return stageTransform?.Invoke(info.ParentStageObjectName, info.ParentStageObjectNameHash);
             int index = CharacterIndex(info.owner);
-            return index >= 0 ? characterTransform?.Invoke(index) : null;
+            if (index < 0) return null;
+            return info.IsAttachProps ? propsTransform?.Invoke(index, info.PropsIndex)
+                : characterTransform?.Invoke(index, info.occurrenceSpot);
         }
 
         public void Update(LiveEffectTimeline.EffectUpdateInfo info)
@@ -211,6 +216,9 @@ namespace Gallop.Live
                 {
                     var particle = particles[index];
                     var main = particle.main;
+                    // Effect keys own playback. Re-enabling a prepared Story
+                    // Live root must not start particles before their play key.
+                    main.playOnAwake = false;
                     initialParticleSpeeds[index] = main.simulationSpeed;
                     TimelineParticlePhysics.ScaleGravityModifier(main, gravityScale);
                     namedParticles[FNVHash.Generate(particle.gameObject.name)] = particle;
@@ -335,9 +343,13 @@ namespace Gallop.Live
 
             private static void SetRandomSeed(ParticleSystem particle, int seed)
             {
-                if (particle == null || particle.isPlaying) return;
-                particle.useAutoRandomSeed = seed == 0;
-                if (seed != 0) particle.randomSeed = unchecked((uint)seed);
+                // Simulate leaves a paused system with live particles. Unity rejects
+                // seed changes there even though isPlaying is false.
+                if (particle == null || !particle.isStopped || particle.particleCount != 0) return;
+                bool automatic = seed == 0;
+                if (particle.useAutoRandomSeed != automatic) particle.useAutoRandomSeed = automatic;
+                if (!automatic && particle.randomSeed != unchecked((uint)seed))
+                    particle.randomSeed = unchecked((uint)seed);
             }
 
             private void SetLayer(int layer)

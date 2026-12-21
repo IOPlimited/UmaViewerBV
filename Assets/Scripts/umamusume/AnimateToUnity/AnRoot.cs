@@ -24,7 +24,12 @@ namespace AnimateToUnity
         public int SortOrderCount=>sortOrder;
         int stencilCount=-1;
         Vector2 viewportSize;
-        public void SetViewportSize(Vector2 size)=>viewportSize=size;
+        Vector2 viewportReferenceSize;
+        public void SetViewportSize(Vector2 size, Vector2 referenceSize=default)
+        {
+            viewportSize=size;
+            viewportReferenceSize=referenceSize;
+        }
         internal Vector3 GetAnchorOffset(AnObjectInstance node)
         {
             int anchor=(int)node.Parameter._placeAnchorType;
@@ -32,7 +37,7 @@ namespace AnimateToUnity
             // Native AnRootParameter._Initialize prefers baseScreenFixSize;
             // _UpdateBasePlaceOffset / _UpdatePlaceOffset retain the authored
             // distance to the selected edge. Live forces anchor scale to Fix.
-            var basis=_parameter._baseScreenFixSize;
+            var basis=viewportReferenceSize==Vector2.zero?_parameter._baseScreenFixSize:viewportReferenceSize;
             if(basis.x<=0f||basis.y<=0f)basis=_parameter._baseScreenSize;
             var delta=(viewportSize-basis)*.5f;
             int column=(anchor-1)%3,row=(anchor-1)/3;
@@ -218,7 +223,13 @@ namespace AnimateToUnity
             foreach(var control in label._objectControlInfoParamList)
                 if(control._startTime<=Clock.ObjectTime&&!executedControls.Contains(control))
                 {
-                    var target=Objects.FirstOrDefault(x=>x.Parameter._objectName==control._targetName)?.ChildMotion;
+                    // Native controls address logical child objects, including nested paths.
+                    AnMotionInstance target=this;
+                    foreach(var segment in control._targetName.Split('/'))
+                    {
+                        target=target?.Objects.FirstOrDefault(x=>x.Parameter._objectName==segment)?.ChildMotion;
+                        if(target==null)break;
+                    }
                     if(target!=null)
                     {
                         string targetLabel=control._targetLabel;

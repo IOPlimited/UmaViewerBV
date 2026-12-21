@@ -117,7 +117,7 @@ SPECIAL = {
     'Wrist_R_Target': '右手首Target',
 }
 
-# HAIR_STYLE_1013: 头发命名（用户约定，日文术语）
+# HAIR_STYLE_1013 头发命名（日文术语）
 HAIR_STYLE_1013 = {
     'HAIR_NUM': {'00': '0', '01': '1', '02': '2', '03': '3', '04': '4'},
     'HAIR_PART': {'Hair0': '前髪', 'Hair1': 'アホ毛', 'Hair2': '触覚', 'Hair3': '横髪', 'Hair4': '後髪'},

@@ -11,6 +11,7 @@ namespace Gallop.Live
     {
         readonly GameObject root;
         readonly GameObject[] models=new GameObject[5];
+        readonly GameObject[] prefabs=new GameObject[5];
         readonly Transform[] transforms=new Transform[5],parents=new Transform[5];
         readonly Material[][] materials=new Material[5][];
         readonly int[] shuffled=new int[5],enabled=new int[5];
@@ -38,10 +39,7 @@ namespace Gallop.Live
             {
                 // Original1fef800 uses GetChild(i), retaining authored index order.
                 var parent=root.transform.GetChild(i);parents[i]=parent;
-                models[i]=Object.Instantiate(modelPrefab);transforms[i]=models[i].transform;
-                transforms[i].SetParent(parent,false);
-                var renderer=models[i].GetComponent<Renderer>();
-                materials[i]=renderer.materials;
+                BindModel(i,modelPrefab);
                 // Runtime defaults are white/power1/strength1/threshold0, not
                 // the material asset's authored gray/strength.8/threshold.25.
                 shuffled[i]=i;enabled[i]=-1;
@@ -104,6 +102,28 @@ namespace Gallop.Live
             }
         }
         public GameObject Model(int index)=>models[index];
+        private void BindModel(int index, GameObject prefab)
+        {
+            prefabs[index] = prefab;
+            models[index] = Object.Instantiate(prefab, parents[index], false);
+            transforms[index] = models[index].transform;
+            materials[index] = models[index].GetComponent<Renderer>().materials;
+        }
+        internal void ReplaceStoryModel(int index, GameObject prefab, int layer)
+        {
+            if (prefabs[index] == prefab) return;
+            models[index].SetActive(false);
+            Object.Destroy(models[index]);
+            foreach (var material in materials[index]) Object.Destroy(material);
+            BindModel(index, prefab);
+            foreach (var node in models[index].GetComponentsInChildren<Transform>(true)) node.gameObject.layer = layer;
+            foreach (var material in materials[index])
+            {
+                material.SetInt("_StencilComp", 8);
+                material.SetInt("_StencilOp", 2);
+                material.SetInt("_StencilMask", 100);
+            }
+        }
         public Material[] Materials(int index)=>materials[index];
         internal void ApplyCutInLocator(int index, bool visible, Vector3 offset, Color color,
             float power, float strength, float threshold)
@@ -157,7 +177,29 @@ public partial class UmaContainerCharacter
         LiveSweat?.SetLayer(layer);
     }
 
-    private void InstallSweat(int physicalOwner, bool applicable)
+    internal GameObject PrepareStorySweat(int resourceId, int layer)
+    {
+        if (IsMini) return null;
+        string path = $"3d/effect/sweat/pfb_sweat_{resourceId:D4}";
+        var main = UmaViewerMain.Instance;
+        if (!main.AbList.TryGetValue(path, out var modelEntry))
+        {
+            Debug.LogWarning("[Story] Sweat model not indexed: " + path, this);
+            return null;
+        }
+        foreach (var entry in UmaAssetManager.SearchAB(main, modelEntry))
+            if (!LoadedAssets.Contains(entry)) LoadedAssets.Add(entry);
+        var prefab = modelEntry.Get<GameObject>();
+        if (prefab && LiveSweat == null)
+        {
+            InstallSweat(-1, true, prefab);
+            LiveSweat?.SetLayer(layer);
+            LiveSweat?.SetStencil(8, 2, 100);
+        }
+        return prefab;
+    }
+
+    private void InstallSweat(int physicalOwner, bool applicable, GameObject modelPrefab = null)
     {
         ReleaseLiveSweat();LiveSweatLocatorResource=null;
         LiveSweatPhysicalOwner=physicalOwner;
@@ -179,10 +221,16 @@ public partial class UmaContainerCharacter
         var main=UmaViewerMain.Instance;
         if(!main.AbList.TryGetValue(LiveSweatLocatorResource,out var locatorEntry))
         {LiveSweatInstallationStatus="OriginalLocatorResourceAbsent";return;}
-        var modelEntry=main.AbList[LiveSweatModelResource];
-        foreach(var entry in UmaAssetManager.SearchAB(main,locatorEntry).Concat(UmaAssetManager.SearchAB(main,modelEntry)))
+        foreach(var entry in UmaAssetManager.SearchAB(main,locatorEntry))
             if(!LoadedAssets.Contains(entry))LoadedAssets.Add(entry);
-        InstallLiveSweat(locatorEntry.Get<GameObject>(),modelEntry.Get<GameObject>(),omit);
+        if (!modelPrefab)
+        {
+            var modelEntry=main.AbList[LiveSweatModelResource];
+            foreach(var entry in UmaAssetManager.SearchAB(main,modelEntry))
+                if(!LoadedAssets.Contains(entry))LoadedAssets.Add(entry);
+            modelPrefab = modelEntry.Get<GameObject>();
+        }
+        InstallLiveSweat(locatorEntry.Get<GameObject>(),modelPrefab,omit);
     }
     public void InstallLiveSweat(GameObject locatorPrefab,GameObject modelPrefab,Gallop.CharaHeadModelOmitSetting omitSetting)
     {

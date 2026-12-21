@@ -108,13 +108,20 @@ public class LiveEntry
     public int BackGroundVariation;
     public Sprite Icon;
     public List<string[]> LiveSettings = new List<string[]>();
+    public string CuttPath { get; private set; }
 
     public LiveEntry(string data)
     {
         string[] lines = data.Split("\n"[0]);
         for (int i = 1; i < lines.Length; i++)
         {
-            LiveSettings.Add(lines[i].Split(','));
+            var fields = lines[i].Split(',');
+            LiveSettings.Add(fields);
+            if (fields.Length >= 3 && fields[1] == "0")
+            {
+                string cutt = fields[2].Trim().ToLowerInvariant();
+                if (cutt.Length > 0) CuttPath = $"cutt/{cutt}/{cutt}";
+            }
         }
         BackGroundId = LiveSettings[1][2];
         if(LiveSettings[1].Length>3)int.TryParse(LiveSettings[1][3],out BackGroundVariation);

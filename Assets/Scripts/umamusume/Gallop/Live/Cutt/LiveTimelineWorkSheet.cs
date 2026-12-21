@@ -443,7 +443,7 @@ namespace Gallop.Live.Cutt
         [SerializeField]
         public List<LiveTimelineHdrBloomData> hdrBloomList;
 
-        // 子系统 A7b：Exposure(轨道92)/ToneCurve(轨道91) 关键帧表。
+        // Exposure（轨道 92）和 ToneCurve（轨道 91）的关键帧表。
         // 原生 AlterLateUpdate(0x1ac9460) 在 0x1ac9e0f/0x1ac9e24 传
         // [rdi+1A8h]/[rdi+1B0h]（sheet 内第 0x1A8/0x1B0 偏移的两个
         // LiveTimelineKeyXxxDataList）给 AlterUpdate_Exposure/ToneCurve。

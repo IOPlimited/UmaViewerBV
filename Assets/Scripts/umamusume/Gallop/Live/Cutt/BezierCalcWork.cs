@@ -36,6 +36,14 @@ namespace Gallop.Live.Cutt
         {
             BezierUtil.Calc(_pointArray, bezierNum + 2, t, out pos);
         }
+
+        // RaceCameraEventBase.BezierWork.UpdatePoints: authored control points
+        // are offsets from the incoming key's endpoint, not world positions.
+        public void UpdatePoints(Vector3[] points, Vector3 basePoint)
+        {
+            for (int index = 0; index < points.Length; ++index)
+                _pointArray[index + 1] = points[index] + basePoint;
+        }
         public void UpdatePoints(
             LiveTimelineKeyCameraLookAtData lookAtKey,
             LiveTimelineControl timelineControl,

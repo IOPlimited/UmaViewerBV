@@ -59,6 +59,12 @@ namespace CriWareFormats
             return acbNameLoader.LoadWaveName(waveId, port, memory);
         }
 
+        internal HashSet<int> FindWaveIds(string cue, bool memory)
+        {
+            outerStream.Position = positionOffset;
+            return new AcbNameLoader(outerStream).FindWaveIds(cue, memory);
+        }
+
         public void Dispose()
         {
             outerStream.Dispose();

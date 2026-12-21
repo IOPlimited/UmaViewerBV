@@ -14,6 +14,8 @@ namespace Gallop.RenderPipeline
         {
             public bool Enabled;
             public AnimationCurve Red, Green, Blue;
+            public AnimationCurve NextRed, NextGreen, NextBlue;
+            public float CurveBlend;
             public float Saturation;
             public RenderPassEvent RenderPassEvent;
             // Existing/default-valued callers retain the original generic550 path.
@@ -39,6 +41,8 @@ namespace Gallop.RenderPipeline
         // Saturation-only changes do not require rebuilding the LUT.
         public bool Prepare(Parameter parameter)
         {
+            bool blendChanged = _parameter.CurveBlend != parameter.CurveBlend ||
+                _parameter.NextRed != parameter.NextRed || _parameter.NextGreen != parameter.NextGreen || _parameter.NextBlue != parameter.NextBlue;
             _parameter = parameter;
             renderPassEvent = parameter.EffectiveEvent;
             if (!parameter.IsValid)
@@ -47,9 +51,9 @@ namespace Gallop.RenderPipeline
                 return false;
             }
 
-            if (_lut.Texture == null || _red != parameter.Red || _green != parameter.Green || _blue != parameter.Blue)
+            if (blendChanged || _lut.Texture == null || _red != parameter.Red || _green != parameter.Green || _blue != parameter.Blue)
             {
-                _lut.Update(parameter.Red, parameter.Green, parameter.Blue);
+                _lut.Update(parameter.Red, parameter.Green, parameter.Blue, parameter.NextRed, parameter.NextGreen, parameter.NextBlue, parameter.CurveBlend);
                 _red = parameter.Red;
                 _green = parameter.Green;
                 _blue = parameter.Blue;
@@ -80,17 +84,25 @@ namespace Gallop.RenderPipeline
 
         // Shared by the renderer and isolated command-buffer GPU tests.
         public static void Render(CommandBuffer cmd, Material material, Texture lut, float saturation, RenderTargetIdentifier source, RenderTargetIdentifier destination)
+            => Render(cmd, material, lut, saturation, source, destination, 0, 0f);
+
+        internal void RenderCamera(CommandBuffer cmd, RenderTargetIdentifier source, RenderTargetIdentifier destination,
+            int maskType, float power)
+            => Render(cmd, _material, _lut.Texture, _parameter.Saturation, source, destination, maskType, power);
+
+        private static void Render(CommandBuffer cmd, Material material, Texture lut, float saturation,
+            RenderTargetIdentifier source, RenderTargetIdentifier destination, int maskType, float power)
         {
             // The recovered shader uses global uniforms. Every draw explicitly sets them;
             // no dependency on whichever DOF/diffusion draw previously bound _RgbTex.
-            CoreUtils.SetKeyword(material, "MASK_RECTANGLE", false);
-            CoreUtils.SetKeyword(material, "MASK_VIGNETTE", false);
+            CoreUtils.SetKeyword(material, "MASK_RECTANGLE", maskType == 1);
+            CoreUtils.SetKeyword(material, "MASK_VIGNETTE", maskType == 2);
             material.SetInt("_StencilComp", (int)CompareFunction.Always);
             material.SetInt("_StencilOp", (int)StencilOp.Keep);
             material.SetInt("_StencilMask", 0);
             cmd.SetGlobalTexture("_RgbTex", lut);
             cmd.SetGlobalFloat("_Saturation", saturation);
-            cmd.SetGlobalFloat("_PostFilmPower", 0f); // zero mask power = full correction
+            cmd.SetGlobalFloat("_PostFilmPower", maskType == 0 ? 0f : power);
             cmd.Blit(source, destination, material, 0);
             cmd.SetGlobalTexture("_RgbTex", Texture2D.blackTexture);
         }

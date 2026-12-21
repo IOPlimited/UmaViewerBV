@@ -23,7 +23,7 @@ try:
 except Exception:
     pass
 
-# 内置胸口 4 个 Joint 的 header + param（字节级，从参考模型 1033_2 提取后内置，2026-08-30，不再依赖参考模型文件）
+# 内置参考模型 1033_2 的四个胸口 Joint 的 header 和 param 原始字节。
 # 结构：header = 名称(UTF-16LE含长度前缀) + name_g(空) + 类型(0=6DOF弹簧)
 #       param  = 96字节 = pos(12,占位) + rot(12) + 移动限(24) + 旋转限(24) + 弹簧(24)
 CHEST_JOINT_BLOCKS = {

@@ -16,6 +16,7 @@ public partial class UmaContainerCharacter : UmaContainer
     // loader, not inferred from shader property existence or all renderers.
     public Texture[] LiveDirtTextureArray;
     public int LiveMasterDressId;
+    internal int StoryDressColorSetId;
     public int LiveHeadCharacterId;
     public int LiveHeadModelSubId;
     public bool IsUseLiveDirtTexture()
@@ -53,7 +54,6 @@ public partial class UmaContainerCharacter : UmaContainer
     public Animator UmaFaceAnimator;
     public AnimatorOverrideController FaceOverrideController;
     public bool isAnimatorControl;
-    internal bool IsGachaPreview;
     [Header("Body")]
     public GameObject UpBodyBone;
     public Vector3 UpBodyPosition;
@@ -91,6 +91,8 @@ public partial class UmaContainerCharacter : UmaContainer
     public bool IsMob = false;
     public DataRow MobDressColor;
     public DataRow MobHeadColor;
+    internal Gallop.StoryTimelineTypes.StoryTimelineAudienceColorData AudienceColors;
+    private bool IsStoryAudience => CharaEntry?.Id == 900 && IsManuallyDriven;
     public TextureList MobHeadTextures = new TextureList();
     [Header("ModelController FaceLight鼻部阴影")]
     public Transform HeadToonBaseTransform;
@@ -200,7 +202,7 @@ public partial class UmaContainerCharacter : UmaContainer
     private void OnDisable()
     {
         StopPreviewIdle();
-        UnregisterLiveModelIK();
+        UnregisterLivePhases();
         RestoreMirrorChangedLayers();
     }
 
@@ -314,6 +316,20 @@ public partial class UmaContainerCharacter : UmaContainer
         RegisterMirrorHeadRenderers(Hair);
         var bodySkinnedMeshRenderer = Body.GetComponentInChildren<SkinnedMeshRenderer>();
         var bodyBones = bodySkinnedMeshRenderer.bones.ToDictionary(bone => bone.name, bone => bone.transform);
+        if (trainingAttachment)
+        {
+            // CompositeAttach maps each source bone to the body by name. Keep
+            // the original mesh's index order and bind poses on the new renderer.
+            var source = trainingAttachment.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (!source || source.name != "M_Attach" || !source.sharedMesh)
+                throw new InvalidOperationException($"Invalid training attachment: {trainingAttachment.name}");
+            var part = Instantiate(source, transform, false);
+            part.name = source.name;
+            part.bones = source.bones.Select(bone => bodyBones[bone.name]).ToArray();
+            part.rootBone = bodyBones[source.rootBone.name];
+            part.localBounds = bodySkinnedMeshRenderer.localBounds;
+            part.gameObject.SetActive(bodySkinnedMeshRenderer.gameObject.activeSelf);
+        }
         List<Transform> emptyBones = new List<Transform>();
         emptyBones.Add(Body.transform.Find("Position/Hip/Tail_Ctrl"));
         while (Body.transform.childCount > 0)
@@ -425,7 +441,7 @@ public partial class UmaContainerCharacter : UmaContainer
                     {
                         Mat = mat,
                         Renderers = new Dictionary<Renderer, List<int>>(),
-                        Toggle = IsLive || IsGachaPreview ? null : Instantiate(UI.UmaContainerTogglePrefab, UI.ModelSettings.MaterialsList.content)
+                        Toggle = IsLive || IsManuallyDriven ? null : Instantiate(UI.UmaContainerTogglePrefab, UI.ModelSettings.MaterialsList.content)
                     };
                     if (matHlp.Toggle != null)
                     {
@@ -475,6 +491,9 @@ public partial class UmaContainerCharacter : UmaContainer
         var hairskins = Hair.GetComponentsInChildren<SkinnedMeshRenderer>();
         foreach (SkinnedMeshRenderer hairskin in hairskins)
         {
+            // Audience models use the default hair mesh. Prop styles share its scalp.
+            if (IsStoryAudience && hairskin.name.StartsWith("M_Hair_Style", StringComparison.Ordinal))
+                continue;
             hairskin.gameObject.transform.SetParent(Head.transform);
             MergeBone(hairskin, bodyBones, ref emptyBones);
         }
@@ -490,7 +509,7 @@ public partial class UmaContainerCharacter : UmaContainer
 
     public void SetHeight(int scale = 0)
     {
-        bool useNativeLiveHeight = IsLive || IsGachaPreview;
+        bool useNativeLiveHeight = IsLive || IsManuallyDriven;
 #if UNITY_EDITOR
         // Explicit diagnostic baseline only; player builds always use the game
         // marker for Live. Ordinary model preview keeps its existing convention.
@@ -765,53 +784,6 @@ public partial class UmaContainerCharacter : UmaContainer
         FaceOverrideData?.SetEnable(isOn);
     }
 
-    private int _liveSpringPhaseFrame = -1;
-    // Called after this model's Late components, and after its AfterLate
-    // components, respectively, by Director's existing model registry.
-    internal void BeginLiveModelLateUpdate()
-    {
-        _liveSpringPhaseFrame = Time.frameCount;
-        AlterLateUpdateRuntime();
-    }
-
-    internal void EndLiveModelLateUpdate()
-    {
-        {
-            EndSpringSimulationRuntime();
-        }
-
-        {
-            UpdateFaceLightRuntime();
-        }
-
-        _liveModelOriginalDeltaTime = null;
-    }
-
-    private void LateUpdate()
-    {
-        AdvancePreviewLegacy(Time.deltaTime);
-        AdvancePreviewIdle(Time.deltaTime);
-        if (IsMini)
-            return;
-        if (IsGachaPreview)
-        {
-            UpdateFaceLightRuntime();
-            return;
-        }
-        if (IsLive)
-            Gallop.Live.Director.instance?.ApplyDeferredLiveTimelineLateUpdate();
-        if (IsLive && _liveSpringPhaseFrame == Time.frameCount)
-        {
-            // The registry already completed this model's spring pair. Camera
-            // publication completes in the shared scene/model LateUpdate phase.
-            ApplyLiveEyeTraceAfterSpring();
-            return;
-        }
-
-        AlterLateUpdateRuntime();
-        AlterLateUpdatePostRuntime();
-    }
-
     public void SetShaderParameterRuntime()
     {
         InitFaceLightRuntime();
@@ -821,72 +793,6 @@ public partial class UmaContainerCharacter : UmaContainer
     // EyeHighlightController.DefaultEyeMaterial()
     // RendererHolder.SetShaderKeyword()
     // CharaPartsHolder.SetHairCutOff()
-    }
-
-    bool _springSimulationBegun;
-    internal void StepGachaPhysics(float deltaTime)
-    {
-        if (deltaTime <= 0f)
-        {
-            FaceDrivenKeyTarget?.ApplyLiveEarVirtualParents();
-            return;
-        }
-        AlterLateUpdateRuntime(deltaTime);
-        EndSpringSimulationRuntime();
-        FaceDrivenKeyTarget?.ApplyLiveEarVirtualParents();
-    }
-
-    private void AlterLateUpdateRuntime(float? deltaOverride = null)
-    {
-        _springSimulationBegun = false;
-        if (EnablePhysics && _cySpringLoaded && _cySpringController != null && !(IsLive && LiveModelComponentsPaused))
-        {
-            _cySpringController.TryUpdateWarmUp();
-            float delta = deltaOverride ?? (IsLive ? LiveModelOriginalDeltaTime ?? Time.smoothDeltaTime : Time.deltaTime);
-            // CySpringUpdater.BeginSimulation (0x5310bc0): a held model clock
-            // must not advance native history while PostSpring holds its pose.
-            if (!IsLive || delta > 1e-6f)
-            {
-                bool parallel = IsLive && LiveCpuScheduling.Enabled && Gallop.Live.Director.instance != null
-                    && Gallop.Live.Director.instance.CharaContainerScript.Count >= 4 && Environment.ProcessorCount >= 4;
-                _cySpringController.BeginSimulation(delta, parallel);
-                _springSimulationBegun = true;
-            }
-        }
-    }
-
-    private void AlterLateUpdatePostRuntime()
-    {
-        EndLiveModelLateUpdate();
-        ApplyLiveEyeTraceAfterSpring();
-    }
-
-    private void EndSpringSimulationRuntime()
-    {
-        if (EnablePhysics && _cySpringLoaded && _cySpringController != null && !(IsLive && LiveModelComponentsPaused))
-        {
-            if (_springSimulationBegun)
-            {
-                _cySpringController.EndSimulation();
-                if (IsLive)
-                    FaceDrivenKeyTarget?.ApplyLiveEarVirtualParents();
-                _springSimulationBegun = false;
-            }
-
-            _cySpringController.TryUpdateWarmUp();
-            // Linked skirt chains are solved by NativeClothSkirtUpdate. This
-            // post pass handles only skirt columns without an active spring.
-            _skirtController?.UpdateSkirt();
-        }
-    }
-
-    private void ApplyLiveEyeTraceAfterSpring()
-    {
-        // Original EyeTraceController.AfterEndCySpringSimulation writes the eye
-        // nodes after physics. Director queued the elapsed time after camera
-        // sampling; resolve its final selected camera here, after UpdateMainCamera.
-        if (IsLive)
-            FaceDrivenKeyTarget?.LiveEyeTrace?.AfterEndCySpringSimulation();
     }
 
     private void InitFaceLightRuntime()
@@ -941,6 +847,10 @@ public partial class UmaContainerCharacter : UmaContainer
         Debug.Log($"[FaceLight] init={_faceLightInitialized}, " + $"FaceRenderer={(FaceRenderer ? FaceRenderer.name : "null")}, " + $"FaceMaterial={(FaceMaterial ? FaceMaterial.name : "null")}, " + $"HeadToonBase={(HeadToonBaseTransform ? HeadToonBaseTransform.name : "null")}");
     }
 
+    // Race also applies after DrivenKey. This final hook prevents preview
+    // geometry from winning when the two LateUpdate methods run in either order.
+    internal Action StoryRaceFinalLighting;
+
     internal void UpdateFaceLightRuntime()
     {
         if (IsMini)
@@ -981,6 +891,7 @@ public partial class UmaContainerCharacter : UmaContainer
         if (!IsLive)
             UpdatePreviewHeadLighting(pos, up, forward);
         UpdateLiveFacialToonMaterialRuntime();
+        StoryRaceFinalLighting?.Invoke();
     }
 
     private static Transform FindTransformByName(Transform root, string name)
@@ -1036,7 +947,7 @@ public partial class UmaContainerCharacter : UmaContainer
             }
         }
 
-        if (isAnimatorControl && !IsGachaPreview)
+        if (isAnimatorControl && !IsManuallyDriven)
         {
             FaceDrivenKeyTarget.ProcessLocator();
         }
@@ -1140,6 +1051,11 @@ public partial class UmaContainerCharacter : UmaContainer
 
     public void LoadTextures(UmaDatabaseEntry entry)
     {
+        // Training resolves these variants after the base model is built. Loading
+        // the whole folder here would bypass the download check, even on dry days.
+        if (playbackDriver == CharacterBuild.Driver.TrainingCutIn &&
+            (entry.Name.EndsWith("_wet", StringComparison.Ordinal) || entry.Name.EndsWith("_dirt", StringComparison.Ordinal)))
+            return;
         foreach (Texture2D tex2D in entry.GetAll<Texture2D>())
         {
             if (entry.Name.Contains("/mini/head"))
@@ -1156,7 +1072,7 @@ public partial class UmaContainerCharacter : UmaContainer
             }
             else if (entry.Name.Contains("_face") || entry.Name.Contains("_hair"))
             {
-                if (IsMob)
+                if (IsMob || IsStoryAudience)
                     MobHeadTextures.Add(tex2D, entry);
             }
         }
@@ -1228,7 +1144,9 @@ public partial class UmaContainerCharacter : UmaContainer
                                         m.SetTexture("_MaskColorTex", defaultAreaTex);
                                     }
 
-                                    if (IsMob)
+                                    if (IsStoryAudience)
+                                        SetAudienceColors(m, "Body");
+                                    else if (IsMob)
                                     {
                                         SetMaskColor(m, MobDressColor, true);
                                     }
@@ -1246,8 +1164,8 @@ public partial class UmaContainerCharacter : UmaContainer
                                 switch (r.sharedMaterials.ToList().IndexOf(m))
                                 {
                                     case 0:
-                                        mainTex = $"tex_bdy{costumeIdShort}_00_waku0_diff";
-                                        toonMap = $"tex_bdy{costumeIdShort}_00_waku0_shad_c";
+                                        mainTex = $"tex_bdy{costumeIdShort}_00_waku{cutInBib?.Frame ?? 0}_diff";
+                                        toonMap = $"tex_bdy{costumeIdShort}_00_waku{cutInBib?.Frame ?? 0}_shad_c";
                                         tripleMap = $"tex_bdy{costumeIdShort}_00_waku0_base";
                                         optionMap = $"tex_bdy{costumeIdShort}_00_waku0_ctrl";
                                         break;
@@ -1258,15 +1176,22 @@ public partial class UmaContainerCharacter : UmaContainer
                                         optionMap = $"tex_bdy{costumeIdShort}_00_0_{bust}_00_ctrl";
                                         break;
                                     case 2:
-                                        int color = UnityEngine.Random.Range(0, 4);
+                                        int color = cutInBib?.Color ?? (playbackDriver == CharacterBuild.Driver.Story ? 4 : UnityEngine.Random.Range(0, 4));
                                         mainTex = $"tex_bdy0001_00_zekken{color}_{bust}_diff";
                                         toonMap = $"tex_bdy0001_00_zekken{color}_{bust}_shad_c";
                                         tripleMap = $"tex_bdy0001_00_zekken0_{bust}_base";
                                         optionMap = $"tex_bdy0001_00_zekken0_{bust}_ctrl";
+                                        if (cutInBib is { } bib)
+                                        {
+                                            zekkenNumberTex = $"tex_bdy0001_00_num{bib.Number:D2}";
+                                            m.SetColor("_ZekkenFontColor", bib.Font == 1 ? Color.white :
+                                                bib.Font == 2 ? new Color(1f, 1f, 0f) : Color.black);
+                                        }
                                         break;
                                 }
 
-                                zekkenNumberTex = $"tex_bdy0001_00_num{UnityEngine.Random.Range(1, 18):d2}";
+                                if (cutInBib == null && playbackDriver != CharacterBuild.Driver.Story)
+                                    zekkenNumberTex = $"tex_bdy0001_00_num{UnityEngine.Random.Range(1, 18):d2}";
                                 break;
                             case "0003":
                                 mainTex = $"tex_bdy{costumeIdShort}_00_{skin}_{bust}_diff";
@@ -1277,8 +1202,8 @@ public partial class UmaContainerCharacter : UmaContainer
                             case "0006":
                             case "0009":
                             case "0015":
-                                mainTex = $"tex_bdy{costumeIdLong}_{skin}_{bust}_{"00"}_diff";
-                                toonMap = $"tex_bdy{costumeIdLong}_{skin}_{bust}_{"00"}_shad_c";
+                                mainTex = $"tex_bdy{costumeIdLong}_{skin}_{bust}_{DressColorId:D2}_diff";
+                                toonMap = $"tex_bdy{costumeIdLong}_{skin}_{bust}_{DressColorId:D2}_shad_c";
                                 tripleMap = $"tex_bdy{costumeIdLong}_0_{bust}_00_base";
                                 optionMap = $"tex_bdy{costumeIdLong}_0_{bust}_00_ctrl";
                                 break;
@@ -1291,12 +1216,19 @@ public partial class UmaContainerCharacter : UmaContainer
                         }
 
                         Debug.Log("Looking for texture " + mainTex);
-                        m.SetTexture("_MainTex", textures.Load(t => t.name == mainTex));
-                        m.SetTexture("_ToonMap", textures.Load(t => t.name == toonMap));
-                        m.SetTexture("_TripleMaskMap", textures.Load(t => t.name == tripleMap));
-                        m.SetTexture("_OptionMaskMap", textures.Load(t => t.name == optionMap));
+                        Texture2D BodyTexture(string name)
+                        {
+                            var texture = textures.Load(t => t.name == name);
+                            if (!texture && cutInBib != null)
+                                throw new InvalidOperationException($"Missing training outfit texture: {name}");
+                            return texture;
+                        }
+                        m.SetTexture("_MainTex", BodyTexture(mainTex));
+                        m.SetTexture("_ToonMap", BodyTexture(toonMap));
+                        m.SetTexture("_TripleMaskMap", BodyTexture(tripleMap));
+                        m.SetTexture("_OptionMaskMap", BodyTexture(optionMap));
                         if (!string.IsNullOrEmpty(zekkenNumberTex))
-                            m.SetTexture("_ZekkenNumberTex", textures.Load(t => t.name == zekkenNumberTex));
+                            m.SetTexture("_ZekkenNumberTex", BodyTexture(zekkenNumberTex));
                     }
                 }
             }
@@ -1343,7 +1275,10 @@ public partial class UmaContainerCharacter : UmaContainer
         }
 
         //Some setting for Head
-        EnableEyeTracking = UI.ModelSettings.EnableEyeTracking;
+        // Live uses its authored eye/IK timeline. Preview LookAt also rotates
+        // the spine, so it must stay off even when Live is prepared before the
+        // menu setting changes at the Story-to-Live handoff.
+        EnableEyeTracking = !IsLive && UI.ModelSettings.EnableEyeTracking;
         foreach (Renderer r in head.GetComponentsInChildren<Renderer>())
         {
             if (!IsMini && r.name == "M_Face")
@@ -1390,7 +1325,7 @@ public partial class UmaContainerCharacter : UmaContainer
                 }
                 else
                 {
-                    if (IsMob)
+                    if (IsMob || IsStoryAudience)
                     {
                         if (m.name.EndsWith("eye"))
                         {
@@ -1399,7 +1334,7 @@ public partial class UmaContainerCharacter : UmaContainer
                             m.SetTexture("_High1Tex", textures.LoadLast(t => t.name.Contains("_eye") && t.name.EndsWith("hi01")));
                             m.SetTexture("_High2Tex", textures.LoadLast(t => t.name.Contains("_eye") && t.name.EndsWith("hi02")));
                             m.SetTexture("_MaskColorTex", textures.LoadLast(t => t.name.Contains("_eye") && t.name.EndsWith("area")));
-                            SetMaskColor(m, MobHeadColor, "eye", false);
+                            if (IsStoryAudience) SetAudienceColors(m, "Eye"); else SetMaskColor(m, MobHeadColor, "eye", false);
                         }
 
                         if (m.name.EndsWith("face"))
@@ -1409,14 +1344,14 @@ public partial class UmaContainerCharacter : UmaContainer
                             m.SetTexture("_TripleMaskMap", textures.LoadLast(t => t.name.Contains("_face") && t.name.EndsWith("base")));
                             m.SetTexture("_OptionMaskMap", textures.LoadLast(t => t.name.Contains("_face") && t.name.EndsWith("ctrl")));
                             m.SetTexture("_MaskColorTex", textures.LoadLast(t => t.name.Contains("_face") && t.name.EndsWith("area") && !t.name.Contains("_eye")));
-                            SetMaskColor(m, MobHeadColor, "mayu", true);
+                            if (IsStoryAudience) SetAudienceColors(m, "Face"); else SetMaskColor(m, MobHeadColor, "mayu", true);
                         }
 
                         if (m.name.EndsWith("mayu"))
                         {
                             m.SetTexture("_MainTex", textures.LoadLast(t => t.name.Contains("_face") && t.name.EndsWith("diff")));
                             m.SetTexture("_MaskColorTex", textures.LoadLast(t => t.name.Contains("_face") && t.name.EndsWith("area") && !t.name.Contains("_eye")));
-                            SetMaskColor(m, MobHeadColor, "mayu", true);
+                            if (IsStoryAudience) SetAudienceColors(m, "Face"); else SetMaskColor(m, MobHeadColor, "mayu", true);
                         }
                     }
 
@@ -1496,7 +1431,7 @@ public partial class UmaContainerCharacter : UmaContainer
                 }
 
                 // CutIn effects compare against the stencil values authored on the character materials.
-                if (!IsGachaPreview)
+                if (!IsManuallyDriven)
                     m.SetFloat("_StencilMask", CharaEntry.Id);
             }
         }
@@ -1536,7 +1471,7 @@ public partial class UmaContainerCharacter : UmaContainer
                     m.SetTexture("_ToonMap", textures.Load(t => t.name.Contains("_hair") && t.name.EndsWith("shad_c")));
                     m.SetTexture("_OptionMaskMap", textures.Load(t => t.name.Contains("_hair") && t.name.EndsWith("ctrl")));
                     m.SetTexture("_MaskColorTex", textures.Load(t => t.name.Contains("_hair") && t.name.EndsWith("area")));
-                    SetMaskColor(m, MobHeadColor, "hair", true);
+                    if (IsStoryAudience) SetAudienceColors(m, "Hair"); else SetMaskColor(m, MobHeadColor, "hair", true);
                     if (IsMob)
                     {
                         var cutoff = CharaData["hair_cutoff"].ToString();
@@ -1582,6 +1517,9 @@ public partial class UmaContainerCharacter : UmaContainer
             {
                 m.name = m.name.Replace(" (Instance)", "");
                 m.SetTexture("_MainTex", textures.Load(t => t.name.EndsWith("diff")));
+                // Mini tails supply only the character diffuse texture. Preserve
+                // the mini prefab's own material defaults for all other maps.
+                if (entry.Name.StartsWith("3d/chara/mini/tail/", StringComparison.Ordinal)) continue;
                 m.SetTexture("_ToonMap", textures.Load(t => t.name.Contains("shad")));
                 m.SetTexture("_TripleMaskMap", textures.Load(t => t.name.Contains("base")));
                 m.SetTexture("_OptionMaskMap", textures.Load(t => t.name.Contains("ctrl")));
@@ -1636,6 +1574,13 @@ public partial class UmaContainerCharacter : UmaContainer
     //修改(载入通用服装ColorSet相关)
     private void ApplyDressColorAndArea(Material mat)
     {
+        if (StoryDressColorSetId > 0)
+        {
+            var palette = UmaDatabaseController.Instance.CharaDressColor.FirstOrDefault(row =>
+                Convert.ToInt32(row["id"]) == StoryDressColorSetId && Convert.ToInt32(row["dress_id"]) == LiveMasterDressId);
+            if (palette != null) ApplyDressPalette(mat, palette);
+            return;
+        }
         var uma = Builder.CurrentUMAContainer;
         if (uma == null || string.IsNullOrEmpty(uma.VarCostumeIdShort))
             return;
@@ -1664,24 +1609,18 @@ public partial class UmaContainerCharacter : UmaContainer
                 charaColor = UmaDatabaseController.Instance.CharaDressColor.FirstOrDefault();
         }
 
-        if (charaColor == null)
-            return;
-        Texture2D areaTex = null;
-        try
-        {
-            if (charaColor.Table.Columns.Contains("area_map_id"))
-            {
-                int areaMapId = Convert.ToInt32(charaColor["area_map_id"]);
-                string suffix = areaMapId.ToString("D2") + "_area";
-                areaTex = GenericBodyTextures.Load(t => t.name.EndsWith(suffix));
-            }
-        }
-        catch
-        {
-        }
+        if (charaColor != null) ApplyDressPalette(mat, charaColor);
+    }
 
-        if (areaTex != null)
-            mat.SetTexture("_MaskColorTex", areaTex);
+    private void ApplyDressPalette(Material mat, DataRow charaColor)
+    {
+        if (charaColor.Table.Columns.Contains("area_map_id") &&
+            int.TryParse(charaColor["area_map_id"].ToString(), out int areaMapId))
+        {
+            string suffix = areaMapId.ToString("D2") + "_area";
+            var areaTex = GenericBodyTextures.Load(t => t.name.EndsWith(suffix));
+            if (areaTex != null) mat.SetTexture("_MaskColorTex", areaTex);
+        }
         SetMaskColor(mat, charaColor, false);
     }
 
@@ -1735,6 +1674,53 @@ public partial class UmaContainerCharacter : UmaContainer
         mat.SetColor("_MaskToonColorB2", t6);
     }
 
+    private Dictionary<Material, string> audienceMaterials;
+
+    internal void ChangeAudienceColors(Gallop.StoryTimelineTypes.StoryTimelineAudienceColorData colors)
+    {
+        if (colors == AudienceColors) return;
+        AudienceColors = colors;
+        foreach (var pair in audienceMaterials)
+            if (pair.Key) ApplyAudienceColors(pair.Key, pair.Value);
+    }
+
+    private void SetAudienceColors(Material material, string part)
+    {
+        (audienceMaterials ??= new Dictionary<Material, string>())[material] = part;
+        ApplyAudienceColors(material, part);
+    }
+
+    private void ApplyAudienceColors(Material material, string part)
+    {
+        var colors = AudienceColors;
+        if (colors == null) return;
+        material.EnableKeyword("USE_MASK_COLOR");
+        void Set(string prefix, params Gallop.StoryTimelineTypes.KeyColor[] values)
+        {
+            string[] slots = {"R1","R2","G1","G2","B1","B2"};
+            for (int index = 0; index < slots.Length; index++)
+                if (values[index] != null) material.SetColor(prefix + slots[index], values[index]._value);
+        }
+        switch (part)
+        {
+            case "Body":
+                Set("_MaskColor", colors.BodyDiffColorR1, colors.BodyDiffColorR2, colors.BodyDiffColorG1, colors.BodyDiffColorG2, colors.BodyDiffColorB1, colors.BodyDiffColorB2);
+                Set("_MaskToonColor", colors.BodyShadColorR1, colors.BodyShadColorR2, colors.BodyShadColorG1, colors.BodyShadColorG2, colors.BodyShadColorB1, colors.BodyShadColorB2);
+                break;
+            case "Hair":
+                Set("_MaskColor", colors.HairDiffColorR1, colors.HairDiffColorR2, colors.HairDiffColorG1, colors.HairDiffColorG2, colors.HairDiffColorB1, colors.HairDiffColorB2);
+                Set("_MaskToonColor", colors.HairShadColorR1, colors.HairShadColorR2, colors.HairShadColorG1, colors.HairShadColorG2, colors.HairShadColorB1, colors.HairShadColorB2);
+                break;
+            case "Face":
+                Set("_MaskColor", colors.FaceColorR1, colors.FaceColorR2, colors.FaceColorG1, colors.FaceColorG2, colors.FaceColorB1, colors.FaceColorB2);
+                Set("_MaskToonColor", colors.FaceToonColorR1, colors.FaceToonColorR2, colors.FaceToonColorG1, colors.FaceToonColorG2, colors.FaceToonColorB1, colors.FaceToonColorB2);
+                break;
+            case "Eye":
+                Set("_MaskColor", colors.EyeDiffColorR1, colors.EyeDiffColorR2, colors.EyeDiffColorG1, colors.EyeDiffColorG2, colors.EyeDiffColorB1, colors.EyeDiffColorB2);
+                break;
+        }
+    }
+
     private void SetMaskColor(Material mat, DataRow colordata, string prefix, bool hastoon)
     {
         mat.EnableKeyword("USE_MASK_COLOR");
@@ -1770,7 +1756,7 @@ public partial class UmaContainerCharacter : UmaContainer
 
     public void LoadPhysics(UmaDatabaseEntry entry)
     {
-        if (IsLive && ActivePhysicsBackend == CharacterPhysicsBackend.CySpringNative)
+        if ((IsLive || UsesStoryCloth) && ActivePhysicsBackend == CharacterPhysicsBackend.CySpringNative)
             return;
         if (!PhysicsContainer)
         {
@@ -1778,6 +1764,26 @@ public partial class UmaContainerCharacter : UmaContainer
             PhysicsContainer.transform.SetParent(transform);
         }
 
+        if (IsManuallyDriven && !UsesStoryCloth && ActivePhysicsBackend == CharacterPhysicsBackend.CySpringNative)
+        {
+            cutInClothSources.Add(entry);
+            InstantiateCutInCloth(entry);
+        }
+        else
+            InstantiateEntry(entry, PhysicsContainer.transform);
+    }
+
+    private void InstantiateCutInCloth(UmaDatabaseEntry entry)
+    {
+        // Preserve the preview choice when no override or variant exists.
+        if (CutInClothCategory != CySpringDataContainer.Category.Invalid &&
+            (entry.Name.EndsWith("_cloth00", StringComparison.OrdinalIgnoreCase) ||
+             entry.Name.EndsWith("_cloth01", StringComparison.OrdinalIgnoreCase)))
+        {
+            string path = entry.Name.Substring(0, entry.Name.Length - 2) + ((int)CutInClothCategory).ToString("D2");
+            if (Main.AbList.TryGetValue(path, out var variant))
+                entry = variant;
+        }
         InstantiateEntry(entry, PhysicsContainer.transform);
     }
 
@@ -2121,7 +2127,7 @@ public partial class UmaContainerCharacter : UmaContainer
             Main.AbList["3d/effect/charaemotion/pfb_eff_chr_emo_eye_003"],
         };
         var mangaObjects = new List<GameObject>();
-        float eyeStencil = IsGachaPreview && FaceMaterial && FaceMaterial.HasProperty("_StencilMask")
+        float eyeStencil = IsManuallyDriven && FaceMaterial && FaceMaterial.HasProperty("_StencilMask")
             ? FaceMaterial.GetFloat("_StencilMask") : id;
         mangaEntry.ForEach(entry =>
         {
@@ -2169,10 +2175,11 @@ public partial class UmaContainerCharacter : UmaContainer
             var p0 = TearPrefab_0;
             var p1 = TearPrefab_1;
             var t = headBone.transform;
-            TearControllers.Add(new TearController(CharaEntry.Id, t, Instantiate(p0, t), Instantiate(p1, t), 0, 1));
-            TearControllers.Add(new TearController(CharaEntry.Id, t, Instantiate(p0, t), Instantiate(p1, t), 1, 1));
-            TearControllers.Add(new TearController(CharaEntry.Id, t, Instantiate(p0, t), Instantiate(p1, t), 0, 0));
-            TearControllers.Add(new TearController(CharaEntry.Id, t, Instantiate(p0, t), Instantiate(p1, t), 1, 0));
+            int tearStencil = playbackDriver == CharacterBuild.Driver.Story ? (int)eyeStencil : CharaEntry.Id;
+            TearControllers.Add(new TearController(tearStencil, t, Instantiate(p0, t), Instantiate(p1, t), 0, 1));
+            TearControllers.Add(new TearController(tearStencil, t, Instantiate(p0, t), Instantiate(p1, t), 1, 1));
+            TearControllers.Add(new TearController(tearStencil, t, Instantiate(p0, t), Instantiate(p1, t), 0, 0));
+            TearControllers.Add(new TearController(tearStencil, t, Instantiate(p0, t), Instantiate(p1, t), 1, 0));
         }
 
         var firsehead = Head;

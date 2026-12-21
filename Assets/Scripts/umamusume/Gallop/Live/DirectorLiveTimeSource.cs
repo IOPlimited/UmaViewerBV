@@ -10,6 +10,7 @@ namespace Gallop.Live
     {
         double start, offset, duration, remainingDelay;
         double dspAnchor, realAnchor, maxSkew;
+        float lastStoryPosition;
         bool scheduled, paused;
         public bool IsScheduled => scheduled;
         public void Start(double dspStart, double position, double length,
@@ -17,6 +18,7 @@ namespace Gallop.Live
         {
             start=dspStart;offset=position;duration=length;remainingDelay=0;
             dspAnchor=dspTime;realAnchor=realTime;maxSkew=queueDuration;
+            lastStoryPosition=(float)position;
             scheduled=true;paused=false;
         }
         double Interpolate(double dspTime,double realTime)
@@ -28,6 +30,22 @@ namespace Gallop.Live
         }
         public float Read(double dspTime,double realTime)
             => (float)System.Math.Min(duration,offset+(paused?0:System.Math.Max(0,Interpolate(dspTime,realTime)-start)));
+        public float ReadPlayingSource(double dspTime,double realTime,AudioSource source)
+        {
+            float position=Read(dspTime,realTime);
+            if(paused||dspTime<start||!source.isPlaying)return position;
+            // During a Story scene change a blocked audio callback can leave the
+            // decoded stems behind the DSP epoch even after the load has ended.
+            double actual=(double)source.timeSamples/source.clip.frequency;
+            if(System.Math.Abs(position-actual)>System.Math.Max(.1,maxSkew))
+            {
+                offset=actual;start=dspAnchor=dspTime;realAnchor=realTime;
+                position=(float)actual;
+            }
+            // Re-anchoring may hold a frame, but must not replay earlier timeline
+            // keys. A user seek starts a new schedule and resets this lower bound.
+            return lastStoryPosition=System.Math.Max(lastStoryPosition,position);
+        }
         public void Pause(double dspTime,double realTime)
         {
             if(!scheduled||paused)return;
@@ -69,7 +87,7 @@ namespace Gallop.Live
         public int SheetIndex=>1;
         public bool IsPlayingSong=>MusicSource!=null&&MusicSource.isPlaying;
         public float SongPlaybackTime=>_owner.SongPlaybackClock.IsScheduled
-            ?_owner.SongPlaybackClock.Read(AudioSettings.dspTime,Time.realtimeSinceStartupAsDouble):MusicSource.time;
+            ?_owner.ReadSongClock():MusicSource.time;
         public void SelectSkitCue(bool opening)=>throw Missing();
         public bool IsBgmPlaying=>throw Missing();
         public long BgmMilliseconds=>throw Missing();

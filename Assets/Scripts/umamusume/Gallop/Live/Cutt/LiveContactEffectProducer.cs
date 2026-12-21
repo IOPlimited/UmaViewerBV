@@ -41,6 +41,7 @@ namespace Gallop.Live.Cutt
             if (!(current is LiveTimelineKeyContactEffectData cur)) return false;
             var nxt = next as LiveTimelineKeyContactEffectData;
             info.TimelineIndex = timelineIndex;
+            info.EffectPath = group.GetPrefabPath();
             info.CharaFootGroundData = group.CharaFootGroundData;
             info.CurrentTime = currentTime;
             info.ResetEffectAll = cur.ResetEffectAll;

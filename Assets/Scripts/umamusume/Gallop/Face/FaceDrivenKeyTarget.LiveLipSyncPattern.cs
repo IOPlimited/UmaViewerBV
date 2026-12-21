@@ -50,6 +50,25 @@ namespace Gallop
             ChangeMorphMouth();
         }
 
+        // Seek resets only the owned mouth group; other facial groups keep
+        // their independently reconstructed pose and clock.
+        public void ResetFacialMouth()
+        {
+            liveGroupSubmissions.Remove(LiveFacialPartGroup.Mouth);
+            livePatternMouth.Invalidate();
+            foreach (var morph in MouthMorphs) morph.weight = 0f;
+            ChangeMorphMouth();
+        }
+
+        public void AdvanceStoryLipSync(float elapsedTime)
+        {
+            if (!livePatternMouth.HasTarget)
+                return;
+            livePatternMouth.Advance(elapsedTime);
+            CopySharedLiveMouth();
+            ChangeMorphMouth();
+        }
+
         // Ordinary AutoLip and explicit facial mouths share the native group.
         // A host consumer which directly writes that group must release this
         // adapter only when its own mouth submission is actually accepted.

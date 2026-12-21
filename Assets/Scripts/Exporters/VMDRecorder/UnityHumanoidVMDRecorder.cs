@@ -273,21 +273,15 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
     {
         if (boneGhost != null) { boneGhost.GhostAll(); }
 
-        // 确保表情/耳朵morph weight从Locator动画数据更新
-        // ProcessLocator 通常只在isAnimatorControl=true时由UmaContainerCharacter.FixedUpdate调用
-        // 录制时需要强制更新，否则morph weight全为0
-        // FaceDrivenKeyTarget在isAnimatorControl为true时（如播放动画片段）会由Animator驱动，不需要手动ProcessLocator
-        // 如果在isAnimatorControl为true时手动调用ProcessLocator，可能会因为Locator位置未更新而重置表情
+        // 每次录制采样前从 Locator 同步面部和耳朵的权重。
         if (container is UmaContainerCharacter characterContainer && characterContainer.FaceDrivenKeyTarget != null && characterContainer.FaceDrivenKeyTarget.DrivenKeyLocator != null)
         {
-            // [Fix] Force update locator to ensure morph weights are updated during recording
-            // Even if animator is control, we call this to guarantee we have weights.
             characterContainer.FaceDrivenKeyTarget.ProcessLocator();
         }
 
         if (morphRecorder != null) 
         { 
-            morphRecorder.UpdateWeights(); // [NEW] Sync SMR weights
+            morphRecorder.UpdateWeights();
             morphRecorder.RecrodAllMorph(); 
         }
 
@@ -482,7 +476,7 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
     /// </summary>
     public void StartRecording(bool islive = false)
     {
-        // [Fix] Disable Culling to ensure bone/blendshape updates when off-screen
+        // Keep bone and blend shape updates running off screen.
         var smrs = GetComponentsInChildren<SkinnedMeshRenderer>();
         foreach (var smr in smrs)
         {
@@ -491,7 +485,7 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
         var animator = GetComponentInParent<Animator>();
         if (animator) animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
-        // [Fix] Ensure Face Animator is also always animating (for expressions when offscreen)
+        // The face animator also needs to update off screen.
         if (container is UmaContainerCharacter character && character.FaceDrivenKeyTarget != null)
         {
             if (character.UmaFaceAnimator != null)
@@ -569,7 +563,7 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
             try
             {
                 string ShiftJIS = "shift_jis";
-                // [Fix] Fallback for environments without shift_jis support
+                // Fallback for environments without Shift-JIS support.
                 try { System.Text.Encoding.GetEncoding(ShiftJIS); } 
                 catch { ShiftJIS = "utf-8"; Debug.LogWarning("Shift_JIS not supported, fallback to UTF-8. Animation names might be broken in MMD."); }
                 
@@ -1051,58 +1045,11 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
             var facialTarget = model.GetComponentInParent<UmaContainerCharacter>().FaceDrivenKeyTarget;
             FacialMorphList = new List<FacialMorph>();
             if (facialTarget == null) return;
-            FacialMorphList.AddRange(facialTarget.EarMorphs);     // 耳朵morph（之前缺失）
+            // Record only FaceDrivenKeyTarget morphs to keep raw mesh controls out of VMD.
+            FacialMorphList.AddRange(facialTarget.EarMorphs);
             FacialMorphList.AddRange(facialTarget.EyeBrowMorphs);
             FacialMorphList.AddRange(facialTarget.EyeMorphs);
             FacialMorphList.AddRange(facialTarget.MouthMorphs);
-            // [NEW] Scan all SkinnedMeshRenderers to capture Standard Animation blendshapes
-            // User Request: Remove this "baking" scanning. 
-            // It captures too many raw blendshapes and makes the effect hard to control in VMD.
-            // We will only stick to the explicit FaceDrivenKeyTarget morphs added above.
-            /*
-            var smrs = model.GetComponentsInChildren<SkinnedMeshRenderer>();
-            foreach (var smr in smrs)
-            {
-                if (!smr.sharedMesh) continue;
-                for (int i = 0; i < smr.sharedMesh.blendShapeCount; i++)
-                {
-                    string shapeName = smr.sharedMesh.GetBlendShapeName(i);
-                    FacialMorph targetMorph = null;
-
-                    // Check if this morph is already managed by FaceDrivenKeyTarget
-                    // We need to find if there is an existing FacialMorph with this name
-                    foreach (var m in FacialMorphList)
-                    {
-                        // [Fix] Compare RAW names case-insensitively first!
-                        // ConvertMorphName might fail for 'mouth_a' if config only has 'Mouth_A', diverging the names.
-                        if (string.Equals(m.name, shapeName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            targetMorph = m;
-                            break;
-                        }
-                        
-                        // Fallback: check converted names (in case of aliases)
-                        string n1 = ConvertMorphName(m.name);
-                        string n2 = ConvertMorphName(shapeName);
-                        if (string.Equals(n1, n2, StringComparison.OrdinalIgnoreCase))
-                        {
-                            targetMorph = m;
-                            break;
-                        }
-                    }
-
-                    // If not found, create a new one
-                    if (targetMorph == null)
-                    {
-                        targetMorph = new FacialMorph { name = shapeName };
-                        FacialMorphList.Add(targetMorph);
-                    }
-
-                    // Register for update
-                    BlendShapeLinks.Add((smr, i, targetMorph));
-                }
-            }
-            */
 
             for (int i = 0; i < FacialMorphList.Count; i++)
             {
@@ -1233,7 +1180,7 @@ public class UnityHumanoidVMDRecorder : MonoBehaviour
                 {
                     val += morph.weight;
                 }
-                // [Fix] Remove Clamp to support values > 1 (0-100 range)
+                // Morph weights can exceed 1 on the 0–100 scale.
                 ValueList.Add(new MorphValue(val, true));
             }
         }

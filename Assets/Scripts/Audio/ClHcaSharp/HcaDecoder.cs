@@ -352,7 +352,7 @@ namespace ClHcaSharp
 
             for (int i = 0; i < extraCount; i++)
             {
-                channel.ScaleFactors[SamplesPerSubframe - 1 - i] = channel.ScaleFactors[csCount - i];
+                channel.ScaleFactors[SamplesPerSubframe - 1 - i] = channel.ScaleFactors[csCount - 1 - i];
             }
         }
 
@@ -538,9 +538,10 @@ namespace ClHcaSharp
 
             for (int i = 0; i < channel.NoiseCount; i++)
             {
-                random = 0x343FD * random + 0x269EC3;
-
-                int randomIndex = SamplesPerSubframe - channel.ValidCount + (((random & 0x7FFF) * channel.ValidCount) >> 15);
+                random = unchecked(0x343FD * random + 0x269EC3);
+                // CRI selects a source band with bits 16..30 of the new state.
+                int draw = (random >> 16) & 0x7FFF;
+                int randomIndex = SamplesPerSubframe - channel.ValidCount + ((draw * channel.ValidCount) >> 15);
 
                 int noiseIndex = channel.Noises[i];
                 int validIndex = channel.Noises[randomIndex];
@@ -577,19 +578,21 @@ namespace ClHcaSharp
 
             for (int group = 0; group < hfrGroupCount; group++)
             {
-                int lowBandSub = group < groupLimit ? 1 : 0;
+                int lowBandStep = group < groupLimit ? -1 : 1;
 
                 for (int i = 0; i < bandsPerHfrGroup; i++)
                 {
                     if (highBand >= totalBandCount || lowBand < 0) break;
 
                     int scIndex = hfrScales[hfrScalesOffset + group];
+                    if (version > Version200)
+                        scIndex += 63 - channel.ScaleFactors[lowBand];
                     scIndex &= ~(scIndex >> 31);
 
                     channel.Spectra[subframe][highBand] = ScaleConversionTable[scIndex] * channel.Spectra[subframe][lowBand];
 
                     highBand++;
-                    lowBand -= lowBandSub;
+                    lowBand += lowBandStep;
                 }
             }
 

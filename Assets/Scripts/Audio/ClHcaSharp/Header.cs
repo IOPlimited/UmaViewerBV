@@ -305,8 +305,6 @@ namespace ClHcaSharp
             hca.Random = DefaultRandom;
 
             if (hca.MsStereo > 0) throw new InvalidDataException();
-            if (hca.HfrGroupCount > 0 && hca.Version == Version300)
-                throw new InvalidDataException();
         }
 
         private static int HeaderCeil2(int a, int b)

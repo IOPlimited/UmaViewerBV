@@ -44,6 +44,7 @@ namespace AnimateToUnity
         Vector3[] baseVertices;
         int textureIndex=-1,textureKeyIndex;
         Texture replacement;
+        Vector2[] replacementUV;
         bool replacementKeepSize=true;
         float replacementScale=1f;
         public AnPlaneMesh(AnRoot root,AnPlaneParameter parameter,Transform target,int order,AnBlendModeTypes blendMode,AnObjectTypes objectType,int stencilRef,int stencilCompare)
@@ -68,13 +69,20 @@ namespace AnimateToUnity
             if(info._meshType!=AnMeshTypes.Normal)throw new NotSupportedException("A2U mesh type: "+info._meshType);
             var size=replacement!=null&&!replacementKeepSize?new Vector2(replacement.width,replacement.height):info._size;
             baseVertices=AnMeshGeometry.Quad(replacement!=null?size*replacementScale:size);Mesh.vertices=baseVertices;Mesh.triangles=AnMeshGeometry.Triangles;
-            Mesh.uv=replacement!=null?new[]{Vector2.zero,Vector2.one,Vector2.right,Vector2.up}:AnMeshGeometry.UV(info);
+            Mesh.uv=replacement!=null?(replacementUV??new[]{Vector2.zero,Vector2.one,Vector2.right,Vector2.up}):AnMeshGeometry.UV(info);
             Mesh.normals=new[]{Vector3.back,Vector3.back,Vector3.back,Vector3.back};
             material.mainTexture=replacement!=null?replacement:group._textureSetColor;
             textureIndex=index;
         }
         public void SetTexture(Texture texture,bool keepSize=true,float scale=1f)
-        {replacement=texture;replacementKeepSize=keepSize;replacementScale=scale;int previous=textureIndex;textureIndex=-1;SelectTexture(previous);}
+        {Replace(texture,null,keepSize,scale);}
+        public void SetSprite(Sprite sprite)
+        {
+            var uv=UnityEngine.Sprites.DataUtility.GetOuterUV(sprite);
+            Replace(sprite.texture,new[]{new Vector2(uv.x,uv.y),new Vector2(uv.z,uv.w),new Vector2(uv.z,uv.y),new Vector2(uv.x,uv.w)},true,1f);
+        }
+        void Replace(Texture texture,Vector2[] uv,bool keepSize,float scale)
+        {replacement=texture;replacementUV=uv;replacementKeepSize=keepSize;replacementScale=scale;int previous=textureIndex;textureIndex=-1;SelectTexture(previous);}
         public void Update(AnObjectState state,AnMotionClock clock,bool visible)
         {
             var key=Parameter._textureKeyParam;

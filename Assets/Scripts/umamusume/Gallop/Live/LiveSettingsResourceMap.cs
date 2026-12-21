@@ -18,6 +18,7 @@ namespace Gallop.Live
         public readonly List<LiveMiniSelection.Rule> MiniCharacters = new List<LiveMiniSelection.Rule>();
         public bool UseLipSyncPattern { get; private set; }
         public int PrePlayMusicId { get; private set; }
+        public int PlayStartFrame, PlayEndFrame, PlayEndFadeColor, PlayEndFadeStartFrame, PlayEndFadeFrameCount;
         public string SourceCsv { get; private set; }
         public int VariationDefaultPattern { get; private set; }
         public int VariationMin { get; private set; }
@@ -80,6 +81,16 @@ namespace Gallop.Live
             {
                 if (fields.Count < 3 || !int.TryParse(fields[1],out int type)) continue;
                 RawRows.Add((type, new List<string>(fields)));
+                // Master3dLive.Live3dData 0x556c19f..0x556c213. Field 2 is delay.
+                if (type == 2)
+                {
+                    PlayStartFrame = ReadInteger(fields, 3);
+                    PlayEndFrame = ReadInteger(fields, 4);
+                    PlayEndFadeColor = ReadInteger(fields, 5);
+                    PlayEndFadeStartFrame = ReadInteger(fields, 6);
+                    PlayEndFadeFrameCount = ReadInteger(fields, 7);
+                    continue;
+                }
                 // Native Live3dData case24 stores PrePlayMusicId (+110).
                 if (type == 24) { PrePlayMusicId = ReadInteger(fields,2); continue; }
                 // Native Live3dData constructor case15 creates an ordered

@@ -147,6 +147,7 @@ public partial class UmaViewerUI : MonoBehaviour
     {
         OtherSettings.ApplySettings();
         SetupJukeboxSoundUI();
+        SetupStoryMenu();
         CameraSettings.AAModeDropdown.SetValueWithoutNotify(Config.Instance.AntiAliasing);
         AssetSettings.LoadedAssetsClear();
         UmaAssetManager.OnLoadedBundleUpdate += AssetSettings.LoadedAssetsAdd;
@@ -160,8 +161,22 @@ public partial class UmaViewerUI : MonoBehaviour
         StartCoroutine(ApplyGraphicsSettings());
     }
 
+    // Release playback before Unity tears down scene audio sources and
+    // camera stacks. A normal CutIn close would reload the menu on exit.
+    private void OnApplicationQuit()
+    {
+        CloseStoryPlayback();
+        if (gachaActive)
+        {
+            gachaReturning = true;
+            CloseGachaPlayback();
+        }
+    }
+
     private void OnDestroy()
     {
+        CloseStoryPlayback();
+        ClearStoryIcons();
         CloseGachaPlayback();
         UmaAssetManager.OnLoadedBundleUpdate -= AssetSettings.LoadedAssetsAdd;
         UmaAssetManager.OnLoadedBundleRemove -= AssetSettings.LoadedAssetsRemove;
@@ -169,8 +184,59 @@ public partial class UmaViewerUI : MonoBehaviour
     }
 
 
+    private bool cursorIdleHidden;
+    private Vector3 lastCursorPosition;
+    private double? cursorIdleSince;
+
+    private void OnDisable() => RestorePlaybackCursor();
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) RestorePlaybackCursor();
+    }
+
+    private void RestorePlaybackCursor()
+    {
+        if (cursorIdleHidden && Cursor.lockState == CursorLockMode.None) Cursor.visible = true;
+        cursorIdleHidden = false;
+        cursorIdleSince = null;
+    }
+
+    private void LateUpdate()
+    {
+        // Live and free look own their cursor lock. Never unlock it from the story UI.
+        bool playing = storyPlaying && storyActivePart?.Live == null || gachaReady;
+        if (!playing || !Application.isFocused || Cursor.lockState != CursorLockMode.None)
+        {
+            if (cursorIdleSince.HasValue) RestorePlaybackCursor();
+            return;
+        }
+        UpdatePlaybackCursor(Input.mousePosition, Time.unscaledTimeAsDouble);
+    }
+
+    private void UpdatePlaybackCursor(Vector3 position, double now)
+    {
+        if (!cursorIdleSince.HasValue || position != lastCursorPosition)
+        {
+            RestorePlaybackCursor();
+            lastCursorPosition = position;
+            cursorIdleSince = now;
+        }
+        else if (!cursorIdleHidden && now - cursorIdleSince.Value >= 3 && Cursor.visible)
+        {
+            Cursor.visible = false;
+            cursorIdleHidden = true;
+        }
+    }
+
     private void Update()
     {
+        if (storyPlaying || storySelectingLive || storyRoutePanel || storyEntryPanel && storyEntryPanel.activeSelf)
+        {
+            bool playing = storyPlaying;
+            UpdateStoryPlayback();
+            if (playing) return;
+        }
         if (!gachaActive && Input.GetKeyDown(KeyCode.Escape) && gachaSetPanel && gachaSetPanel.activeSelf)
         {
             if (gachaSetPicker && gachaSetPicker.activeSelf)
@@ -872,6 +938,7 @@ public partial class UmaViewerUI : MonoBehaviour
 
     public void PlayLive()
     {
+        if (storySelectingLive) { CompleteStoryLiveSelection(true); return; }
         if (currentLive == null) return;
         PoseManager.SetPoseMode(false);
         var selectlist = LiveSelectList.content.GetComponentsInChildren<LiveCharacterSelect>();

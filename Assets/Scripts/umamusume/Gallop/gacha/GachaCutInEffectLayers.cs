@@ -8,11 +8,10 @@ using static GachaCutInLoader;
 
 internal sealed partial class GachaCutInPlayer
 {
-    private const int EffectOverlayLayer = 17;
-    private const int EffectUiLayer = 18;
+    private const int EffectOverlayLayer = PlaybackEffectCamera.WorldLayer;
+    private const int EffectUiLayer = PlaybackEffectCamera.UiLayer;
     private const int ColorCorrectionExemptLayer = 19;
     private const int EffectScreenLayer = 20;
-    private const float ScreenEffectOrthoSize = 5f;
     private Camera effectOverlayCamera;
     private Camera effectUiCamera;
     private Camera effectScreenCamera;
@@ -50,47 +49,8 @@ internal sealed partial class GachaCutInPlayer
 
     private void SampleEffectCamera(ref Camera overlay, int layer, bool visible, bool clearDepth, string name, int stackIndex)
     {
-        if (!overlay && visible)
-        {
-            overlay = new GameObject(name).AddComponent<Camera>();
-            bool screen = layer == EffectScreenLayer;
-            overlay.transform.SetParent(screen ? root : camera.transform, false);
-            if (screen)
-            {
-                overlay.transform.localPosition = new Vector3(0f, 0f, -50f);
-                overlay.orthographic = true;
-                overlay.orthographicSize = ScreenEffectOrthoSize;
-                overlay.nearClipPlane = -20f;
-                overlay.farClipPlane = 70f;
-            }
-            overlay.clearFlags = CameraClearFlags.Depth;
-            overlay.cullingMask = 1 << layer;
-            overlay.allowHDR = false;
-            overlay.allowMSAA = false;
-            overlay.useOcclusionCulling = false;
-            var data = overlay.GetUniversalAdditionalCameraData();
-            data.renderType = CameraRenderType.Overlay;
-            data.renderPostProcessing = false;
-            data.renderShadows = false;
-            var renderData = overlay.gameObject.AddComponent<Gallop.RenderPipeline.CameraData>();
-            renderData.IsClearDepth = clearDepth;
-            var stack = camera.GetUniversalAdditionalCameraData().cameraStack;
-            stack.Insert(stackIndex, overlay);
-        }
-        if (!overlay)
-            return;
-        overlay.enabled = visible;
-        if (!visible)
-            return;
-        overlay.aspect = camera.aspect;
-        if (layer == EffectScreenLayer)
-            return;
-        overlay.orthographic = camera.orthographic;
-        overlay.orthographicSize = camera.orthographicSize;
-        overlay.fieldOfView = camera.fieldOfView;
-        overlay.nearClipPlane = camera.nearClipPlane;
-        overlay.farClipPlane = camera.farClipPlane;
-        overlay.lensShift = camera.lensShift;
+        PlaybackEffectCamera.Sample(camera, ref overlay, layer, visible, clearDepth, name, stackIndex,
+            layer == EffectScreenLayer ? root : null);
     }
 
     private int EffectRenderLayer(EffectKey key)
@@ -200,8 +160,8 @@ internal sealed partial class GachaCutInPlayer
     {
         if (alignment < 1 || alignment > 9 || supportOptions != null)
             return position;
-        var offset = new Vector3(((alignment - 1) % 3 - 1) * ScreenEffectOrthoSize * camera.aspect,
-            (1 - (alignment - 1) / 3) * ScreenEffectOrthoSize, 0f);
+        var offset = new Vector3(((alignment - 1) % 3 - 1) * PlaybackEffectCamera.ScreenEffectOrthoSize * camera.aspect,
+            (1 - (alignment - 1) / 3) * PlaybackEffectCamera.ScreenEffectOrthoSize, 0f);
         return position + parent.InverseTransformVector(root.TransformVector(offset));
     }
 

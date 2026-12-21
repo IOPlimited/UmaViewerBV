@@ -13,8 +13,102 @@ public partial class UmaContainerCharacter
     public CharacterPhysicsBackend ActivePhysicsBackend { get; private set; }
     private CySpringController _cySpringController;
     private SkirtController _skirtController;
+    internal CySpringDataContainer.Category CutInClothCategory = CySpringDataContainer.Category.Invalid;
     private CySpringOwner _cySpringOwner;
     private bool _cySpringLoaded;
+    private readonly List<UmaDatabaseEntry> cutInClothSources = new();
+
+    internal void SwitchCutInCloth(CySpringDataContainer.Category category)
+    {
+        if (!_cySpringLoaded || CutInClothCategory == category || cutInClothSources.Count == 0) return;
+
+        bool playing = _cySpringController.IsPlaying;
+        _cySpringController.ResetNativeCloth();
+        _cySpringController.Delete();
+        _cySpringLoaded = false;
+        CutInClothCategory = category;
+        // Keep the collision fallback on the container. Detach outgoing prefabs
+        // immediately so a second seek in this frame cannot bind both variants.
+        for (int i = PhysicsContainer.transform.childCount - 1; i >= 0; --i)
+        {
+            var child = PhysicsContainer.transform.GetChild(i);
+            child.gameObject.SetActive(false);
+            child.SetParent(null, false);
+            Destroy(child.gameObject);
+        }
+        foreach (var source in cutInClothSources)
+            InstantiateCutInCloth(source);
+        if (Main.AbList.TryGetValue(BodyResourceName, out var body))
+            LoadSkirtController(body);
+        LoadNativePhysics();
+        if (!_cySpringLoaded) return;
+        if (!playing) _cySpringController.Pause();
+        _cySpringController.ReserveWarmingUpCySpring(1f, 0);
+    }
+
+    // JP HipTransformOffset / LegHolder. The animation owns the sampled pose.
+    // Only the offset bones are static. Both rotations use Euler X, including toe_offset_ry_value.
+    internal sealed class ShoeOffset
+    {
+        private readonly Transform hip;
+        private readonly float height;
+        private readonly List<(Transform bone, Quaternion initial, Quaternion raised)> joints = new(4);
+        private float sampledY;
+        private bool applied;
+
+        internal ShoeOffset(UmaContainerCharacter actor)
+        {
+            if (!actor.Body || !actor.Position) return;
+            var holder = actor.Body.GetComponent<AssetHolder>();
+            if (holder?._assetTableValue?.list == null) return;
+            hip = actor.Position.Find("Hip");
+            Transform[] bones = null;
+            foreach (var item in holder._assetTableValue.list)
+            {
+                if (item == null || item.Value == 0f) continue;
+                switch (item.Key)
+                {
+                    case "root_offset_ty_value": height = item.Value; break;
+                    case "ankle_offset_rx_value": AddPair("Ankle_offset_", item.Value); break;
+                    case "toe_offset_ry_value": AddPair("Toe_offset_", item.Value); break;
+                }
+            }
+
+            void AddPair(string prefix, float angle)
+            {
+                var delta = Quaternion.Euler(angle, 0f, 0f);
+                bones ??= actor.Position.GetComponentsInChildren<Transform>(true);
+                string left = prefix + "L", right = prefix + "R";
+                foreach (var bone in bones)
+                    if (bone.name == left || bone.name == right)
+                        joints.Add((bone, bone.localRotation, bone.localRotation * delta));
+            }
+        }
+
+        internal void Restore()
+        {
+            if (!applied || !hip) return;
+            var position = hip.localPosition;
+            position.y = sampledY;
+            hip.localPosition = position;
+            foreach (var joint in joints)
+                joint.bone.localRotation = joint.initial;
+            applied = false;
+        }
+
+        internal void Apply(float? forcedHeight = null)
+        {
+            float y = forcedHeight ?? height;
+            if (!hip || applied || (y == 0f && joints.Count == 0)) return;
+            var position = hip.localPosition;
+            sampledY = position.y;
+            position.y += y;
+            hip.localPosition = position;
+            foreach (var joint in joints)
+                joint.bone.localRotation = joint.raised;
+            applied = true;
+        }
+    }
 
     private sealed class UmaViewerCySpringOwner : CySpringOwner
     {
@@ -48,16 +142,16 @@ public partial class UmaContainerCharacter
 
         public override float GetCySpringCorrectScale(bool isHead)
         {
-            if(_chara!=null&&_chara.IsLive)return isHead?_chara.BodyScale:1f;
+            if(_chara!=null&&(_chara.IsLive||_chara.UsesStoryCloth))return isHead?_chara.BodyScale:1f;
             if (_chara == null || _chara.BodyScale <= 0.0f)
                 return 1.0f;
 
-            return _chara.IsGachaPreview && !isHead ? 1f : _chara.BodyScale;
+            return _chara.IsManuallyDriven && !isHead ? 1f : _chara.BodyScale;
         }
 
         public override float GetBodyScale()
         {
-            if(_chara!=null&&_chara.IsLive)return _chara.BodyScale;
+            if(_chara!=null&&(_chara.IsLive||_chara.UsesStoryCloth))return _chara.BodyScale;
             if (_chara == null || _chara.BodyScale <= 0.0f)
                 return 1.0f;
 
@@ -66,7 +160,7 @@ public partial class UmaContainerCharacter
 
         public override float GetTotalScale()
         {
-            if(_chara!=null&&_chara.IsLive)return _chara.LiveTotalScale;
+            if(_chara!=null&&(_chara.IsLive||_chara.UsesStoryCloth))return _chara.LiveTotalScale;
             if (_chara == null || _chara.BodyScale <= 0.0f)
                 return 1.0f;
 
@@ -79,7 +173,7 @@ public partial class UmaContainerCharacter
         if (IsMini)
             return;
 
-        if(IsLive){LoadLiveNativePhysics();return;}
+        if(IsLive || UsesStoryCloth){LoadLiveNativePhysics();return;}
 
         if (PhysicsContainer == null)
         {
@@ -149,7 +243,7 @@ public partial class UmaContainerCharacter
             BodyScale
         );
 
-        if (IsGachaPreview)
+        if (IsManuallyDriven)
         {
             _cySpringController.UpdateMode = CySpringController.SpringUpdateMode.ModeNormal;
             _cySpringController.IsAffectOwnerRotation = true;
@@ -172,32 +266,8 @@ public partial class UmaContainerCharacter
 
     private Dictionary<string, Transform> BuildCySpringTransformCache(Transform root, out HashSet<string> duplicateBoneNames)
     {
-        Dictionary<string, Transform> bones = new Dictionary<string, Transform>();
         duplicateBoneNames = new HashSet<string>();
-
-        if (root == null)
-            return bones;
-
-        Transform[] allBones = root.GetComponentsInChildren<Transform>(true);
-
-        for (int i = 0; i < allBones.Length; i++)
-        {
-            Transform bone = allBones[i];
-
-            if (bone == null || string.IsNullOrEmpty(bone.name))
-                continue;
-
-            if (!bones.ContainsKey(bone.name))
-            {
-                bones.Add(bone.name, bone);
-            }
-            else
-            {
-                duplicateBoneNames.Add(bone.name);
-            }
-        }
-
-        return bones;
+        return CharacterRig.Index(root, springDuplicates: duplicateBoneNames);
     }
 
     private Transform FindCySpringTransform(Transform root, string boneName)
@@ -226,9 +296,9 @@ public partial class UmaContainerCharacter
 
     private void LoadSkirtController(UmaDatabaseEntry bodyEntry)
     {
-        // Live defers exact category skirt selection until head/tail loading
+        // Live and Story defer exact category skirt selection until head/tail loading
         // has supplied its complete identity. Preview retains its own path.
-        if(IsLive)return;
+        if(IsLive || UsesStoryCloth && ActivePhysicsBackend == CharacterPhysicsBackend.CySpringNative)return;
         if (IsMini || Body == null || bodyEntry == null)
             return;
 
@@ -253,7 +323,7 @@ public partial class UmaContainerCharacter
         _skirtController.Create(skirtParam);
         _skirtController.IsEnableSkirt = EnablePhysics;
 
-        if (_cySpringController != null)
+        if (_cySpringLoaded && _cySpringController != null)
             LinkSkirtControllerToCySpring();
 
         Debug.Log(
@@ -266,6 +336,19 @@ public partial class UmaContainerCharacter
         List<UmaDatabaseEntry> candidates = FindSkirtParamEntries(bodyEntry).ToList();
         if (candidates.Count == 0)
             return null;
+
+        // Explicit CutIn categories take precedence over the preview's heuristic.
+        if (CutInClothCategory != CySpringDataContainer.Category.Invalid)
+        {
+            string suffix = "_skirt" + System.Math.Min(2, (int)CutInClothCategory).ToString("D2");
+            var selected = candidates.FirstOrDefault(e => e.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+            if (selected != null)
+            {
+                var bundle = UmaAssetManager.LoadAssetBundle(selected, false, true);
+                var asset = bundle ? LoadSkirtParamAssetFromBundle(bundle, selected) : null;
+                if (asset) return asset;
+            }
+        }
 
         int charaId = CharaEntry != null ? CharaEntry.Id : 0;
         SkirtParamDataAsset best = null;

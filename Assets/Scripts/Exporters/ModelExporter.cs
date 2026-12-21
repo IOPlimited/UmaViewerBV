@@ -286,7 +286,7 @@ public class ModelExporter
                 if (morph == facial.LeftEyeXrange || morph == facial.RightEyeXrange ||
                     morph == facial.LeftEyeYrange || morph == facial.RightEyeYrange) continue;
                 facial.ClearAllWeights();
-                // [Fix] Reset weight to 1 (User request: 10x was too strong)
+                // Sample the full morph delta at unit weight.
                 morph.weight = 1; 
                 facial.ChangeMorph();
                 // A few authored hide/scale controls target nodes excluded by
@@ -303,8 +303,7 @@ public class ModelExporter
                 string validName = MakeUniqueShiftJisName(morph.name, usedNames, VmdMorphNameMaxShiftJisBytes);
                 usedNames.Add(validName);
 
-                // [Fix] Use weight 100.0f (Standard Unity Full Weight)
-                // Previous value 1.0f meant "This delta is for 1% weight", causing MMD (100%) to explode the mesh 100x.
+                // Unity uses 100 for full weight. A frame at 1 would amplify the delta 100 times.
                 skin.sharedMesh.AddBlendShapeFrame(validName, 100.0f,
                     CalDelta(baseMesh.vertices, deltaMesh.vertices),
                     CalDelta(baseMesh.normals, deltaMesh.normals),
@@ -340,7 +339,6 @@ public class ModelExporter
             UnityEngine.Object.DestroyImmediate(baseEarMesh);
         }
 
-        // [New] Process Mouth Mesh
         if (mouthMesh)
         {
             Mesh baseMouthMesh = new Mesh();
@@ -349,7 +347,6 @@ public class ModelExporter
             UnityEngine.Object.DestroyImmediate(baseMouthMesh);
         }
 
-        // [New] Process Eye Mesh
         if (eyeMesh)
         {
             Mesh baseEyeMesh = new Mesh();

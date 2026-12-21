@@ -16,6 +16,20 @@ internal sealed class GachaSetRandom
 
     private readonly List<int> cutIns = new();
 
+    internal static LiveCharacterLoadData CreateOutfit(UmaViewerMain main, CharaEntry character, DataRow dress)
+    {
+        string costume = dress == null ? "00" :
+            LiveFormationLoader.CostumeForDress(dress, character, UmaDatabaseController.Instance);
+        if (!LiveAutoSelection.HasBody(main, character, costume)) return null;
+        bool HasHead(string head) => main.AbList.ContainsKey(UmaDatabaseController.HeadPath +
+            $"chr{character.Id}_{head}/pfb_chr{character.Id}_{head}");
+        string head = dress == null ? "00" : Convert.ToInt32(dress["head_sub_id"]).ToString("D2");
+        if (!HasHead(head)) head = "00";
+        if (!HasHead(head)) return null;
+        return new LiveCharacterLoadData { CharaEntry = character, CostumeId = costume,
+            HeadCostumeId = head, MasterDressId = dress == null ? 0 : Convert.ToInt32(dress["id"]) };
+    }
+
     internal GachaSetRandom(UmaViewerMain main, List<DataRow> cards)
     {
         var db = UmaDatabaseController.Instance;
@@ -27,29 +41,23 @@ internal sealed class GachaSetRandom
         foreach (var character in characters)
         {
             var wardrobe = new List<LiveCharacterLoadData>();
-            bool HasHead(string head) => main.AbList.ContainsKey(UmaDatabaseController.HeadPath +
-                $"chr{character.Id}_{head}/pfb_chr{character.Id}_{head}");
-            void Add(string costume, string head, int dressId)
+            void Add(DataRow dress)
             {
-                if (!LiveAutoSelection.HasBody(main, character, costume)) return;
-                if (!HasHead(head)) head = "00";
-                if (!HasHead(head)) return;
-                var actor = new LiveCharacterLoadData { CharaEntry = character, CostumeId = costume,
-                    HeadCostumeId = head, MasterDressId = dressId };
-                byDress[(character.Id, dressId)] = actor;
+                var actor = CreateOutfit(main, character, dress);
+                if (actor == null) return;
+                byDress[(character.Id, actor.MasterDressId)] = actor;
                 wardrobe.Add(actor);
             }
 
             if (character.Id >= 2001)
-                Add("00", "00", 0);
+                Add(null);
             else
             {
                 foreach (var dress in dresses[character.Id].Concat(dresses[0]))
                 {
                     int id = Convert.ToInt32(dress["id"]);
                     if (!dressGrants.Contains((0, id)) && !dressGrants.Contains((character.Id, id))) continue;
-                    Add(LiveFormationLoader.CostumeForDress(dress, character, db),
-                        Convert.ToInt32(dress["head_sub_id"]).ToString("D2"), id);
+                    Add(dress);
                 }
             }
             if (wardrobe.Count > 0)

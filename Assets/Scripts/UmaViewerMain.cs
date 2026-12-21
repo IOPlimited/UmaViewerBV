@@ -233,14 +233,20 @@ public class UmaViewerMain : MonoBehaviour
         {
             int masterDressId = Convert.ToInt32(data["id"]);
             var costume = Costumes.FirstOrDefault(a => int.TryParse(a.Id.Split('_')[0], out int iconDressId) && iconDressId == masterDressId);
-            if (costume != null)
+            if (costume == null)
             {
-                costume.MasterDressId = Convert.ToInt32(data["id"]);
-                costume.CharaId = Convert.ToInt32(data["chara_id"]);
-                costume.DressName = data["dressname"].ToString();
-                costume.BodyType = Convert.ToInt32(data["body_type"]);
-                costume.BodyTypeSub = Convert.ToInt32(data["body_type_sub"]);
+                costume = new CostumeEntry
+                {
+                    Id = masterDressId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    Icon = UI.CostumeIconDefault
+                };
+                Costumes.Add(costume);
             }
+            costume.MasterDressId = masterDressId;
+            costume.CharaId = Convert.ToInt32(data["chara_id"]);
+            costume.DressName = data["dressname"].ToString();
+            costume.BodyType = Convert.ToInt32(data["body_type"]);
+            costume.BodyTypeSub = Convert.ToInt32(data["body_type_sub"]);
         }
 
         loadingUI.LoadingProgressChange(loadingStep++, loadingStepsTotal, "Loading Live Data");
@@ -310,8 +316,7 @@ public class UmaViewerMain : MonoBehaviour
         Gallop.ShaderManager.InitManager();
         Gallop.ShaderManager.WarmupDofBloomShader();
 
-        // 中文表要扫全场景的 TMP 文本、给缺字的字体挂 fallback 字体，开销不小；
-        // 放在加载之前一旦失败会连带后面的数据加载一起中断（表现就是整页空白）。
+        // 在资源加载后应用翻译和备用字体，避免本地化失败中断初始化。
         try
         {
             UiLocalization.Apply(Config.Instance != null ? Config.Instance.Language : Language.En);

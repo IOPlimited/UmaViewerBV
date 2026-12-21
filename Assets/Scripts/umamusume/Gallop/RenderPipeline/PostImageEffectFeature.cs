@@ -38,7 +38,6 @@ namespace Gallop.RenderPipeline
 
         private const string SOURCE_SETUP_POOL_NAME = "PostImageEffectFeature.SourceSetup";
         private const string FINAL_BLIT_POOL_NAME = "PostImageEffectFeature.FinalBlit";
-        // Installed native post paths; unsupported slots remain in the integration ledger.
         private SourceSetupPass _sourceSetupPass;
         private NativeMainShadowReceiverPass _nativeMainShadowReceiverPass;
 
@@ -270,9 +269,12 @@ namespace Gallop.RenderPipeline
 
             // Native ProjectorFeature draws stage projectors after opaque geometry,
             // independently of presentation-camera post-processing (including reflection/monitor views).
-            if (Application.isPlaying && camera.cameraType == CameraType.Game && director != null && _projectorPass != null && _projectorPass.Setup(director.LightProjectors, director.MirrorBallProjectors))
+            if (Application.isPlaying && camera.cameraType == CameraType.Game && _projectorPass != null)
             {
-                renderer.EnqueuePass(_projectorPass);
+                var local = camera.TryGetComponent<CameraData>(out var owner) ? owner.Projectors : null;
+                if (local != null ? _projectorPass.Setup(local) :
+                    director != null && _projectorPass.Setup(director.LightProjectors, director.MirrorBallProjectors))
+                    renderer.EnqueuePass(_projectorPass);
             }
 
             if (_monitorCameraCopyPass != null && _monitorCameraCopyPass.Setup(director?.MonitorCaptureDriver, camera))
@@ -286,17 +288,13 @@ namespace Gallop.RenderPipeline
             // and depth ranges; running the same multi-RT DOF/Bloom chain on
             // them corrupts the reflection texture and can leak black holes or
             // a white veil into the main frame.
-            // [REPORT §10.3-B1/§4.2] 原生按相机组逐台注册后处理（RegisterPass 走
-            // camera stack，覆盖演示相机组），master7 原以 camera != MainRenderCamera
-            // 的引用相等做门控：CameraSwitcher 切换瞬间旧相机当帧不注册、新相机
-            // 重走 Setup/SourceRT 重建链，切换帧丢失一次后处理输出。改为对
-            // Director 的演示相机组做成员判定（IsPresentationCamera），同帧内
-            // 组内每台相机都注册整链，消除切换窗口。非 Game 类型和
-            // Monitor相机由专用末尾复制Pass处理；原生并非按名字跳过。
+            // 按演示相机组注册后处理。仅检查 MainRenderCamera 会使切换帧丢失一次输出。
+            // 监视器相机使用独立的末尾复制 Pass。
             camera.TryGetComponent<CameraData>(out var mirrorCameraData);
             bool cutIn = mirrorCameraData != null && mirrorCameraData.IsCutInRendering;
+            bool story = mirrorCameraData != null && mirrorCameraData.IsStoryRendering;
             bool mirror = mirrorCameraData != null && mirrorCameraData.IsMirrorRendering;
-            if (!Application.isPlaying || camera.cameraType != CameraType.Game || (director == null && !cutIn && !mirror))
+            if (!Application.isPlaying || camera.cameraType != CameraType.Game || (director == null && !cutIn && !mirror && !story))
                 return;
             camera.TryGetComponent<MultiCamera>(out var multiCamera);
             // Mirror cameras are not presentation cameras, but native
@@ -304,7 +302,7 @@ namespace Gallop.RenderPipeline
             // AddRenderPasses still registers that single pass. Let only the
             // mirror camera through this gate; the narrow branch below returns
             // before the presentation post chain.
-            if (!cutIn && !mirror && multiCamera == null && !director.IsPresentationCamera(camera))
+            if (!cutIn && !mirror && !story && multiCamera == null && !director.IsPresentationCamera(camera))
                 return;
             if (camera == director?.FinalRenderCamera && _liveFadeSurfacePass != null)
                 renderer.EnqueuePass(_liveFadeSurfacePass);
@@ -413,7 +411,7 @@ namespace Gallop.RenderPipeline
             // Native main camera OnApplyCallback copies Director's current sample
             // before color gates. Apply to every presentation camera, not merely
             // the active-camera alias from the previous cut; MultiCamera is separate.
-            if (multiCamera == null)
+            if (!story && multiCamera == null)
                 director?.ApplyColorCorrectionParameter(ref parameter.ColorCorrection);
             // Original RegisterPass: FilmRoll/BgBlur precede the foreground-only
             // gate. Simple mode retains only ColorCorrection/ColorGrading.
