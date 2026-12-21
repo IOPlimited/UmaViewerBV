@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Gallop
 {
     /// <summary>
-    /// 从 Resources/Localize/zh-CN-names.json 读角色名、Mob 名、支援卡名、剧情道具名和情人节贺卡（表 6 / 59 / 75 / 180 / 271–273）。
+    /// 从 Resources/Localize/zh-CN-names.json 读取角色、赛事、赛场、支援卡、剧情道具和情人节贺卡的中文文本。
     /// 用于补齐 Localize.CN 未收录的 ID。
     /// </summary>
     public static class LocalizeTables
@@ -15,6 +15,7 @@ namespace Gallop
         private static Dictionary<int, string> _chara;
         private static Dictionary<int, string> _mob;
         private static Dictionary<int, string> _supportCards;
+        private static Dictionary<int, string> _tracks, _raceThumbnails;
         private static Dictionary<int, string> _storyItems, _races, _saddles;
         private static Dictionary<int, string> _valentineMale, _valentineFemale, _valentinePresents;
         private static bool _loaded;
@@ -38,7 +39,20 @@ namespace Gallop
             return _supportCards != null && _supportCards.TryGetValue(id, out string value) ? value : null;
         }
 
-        internal static string GetRaceTitle(int id, bool saddle = false)
+        public static string GetTrackName(int id)
+        {
+            Ensure();
+            return _tracks != null && _tracks.TryGetValue(id, out var name) ? name : null;
+        }
+
+        // The stadium uses race.thumbnail_id. Commercials use race instance or saddle IDs.
+        public static string GetRaceTitle(int id)
+        {
+            Ensure();
+            return _raceThumbnails != null && _raceThumbnails.TryGetValue(id, out var title) ? title : null;
+        }
+
+        internal static string GetRaceTitle(int id, bool saddle)
         {
             Ensure();
             var table = saddle ? _saddles : _races;
@@ -104,6 +118,8 @@ namespace Gallop
                 _chara = ToMap(root, "6");
                 _mob = ToMap(root, "59");
                 _supportCards = ToMap(root, "75");
+                _tracks = ToMap(root, "35");
+                _raceThumbnails = ToMap(root, "33");
                 _races = ToMap(root, "28");
                 _saddles = ToMap(root, "111");
                 _storyItems = ToMap(root, "180");
