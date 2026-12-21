@@ -93,6 +93,9 @@ public partial class UmaViewerUI : MonoBehaviour
     public Sprite CharaIconDefault;
     public Sprite CostumeIconDefault;
     public LiveCharacterSelect CurrentSeletChara;
+    private bool IsSelectingCharacter => CurrentSeletChara &&
+        (LiveSelectPannel.activeInHierarchy ||
+         (CurrentSeletChara.StandaloneSelection && CurrentSeletChara.gameObject.activeInHierarchy));
     public GameObject LiveSelectPrefab;
     public GameObject LiveSelectPannel;
     public GameObject SelectCharacterPannel;
@@ -1165,7 +1168,7 @@ public partial class UmaViewerUI : MonoBehaviour
                 container.Id = costumeId;
                 container.Button.onClick.AddListener(() =>
                 {
-                    if (LiveSelectPannel.activeInHierarchy && CurrentSeletChara)
+                    if (IsSelectingCharacter)
                     {
                         CurrentSeletChara.SetValue(achara, costumeId, container.Image.sprite, CurrentHeadCostumeId, dressdata?.MasterDressId ?? 0);
                     }
@@ -1226,7 +1229,7 @@ public partial class UmaViewerUI : MonoBehaviour
                 container.Id = costumeId;
                 container.Button.onClick.AddListener(() =>
                 {
-                    if (LiveSelectPannel.activeInHierarchy && CurrentSeletChara)
+                    if (IsSelectingCharacter)
                     {
                         CurrentSeletChara.SetValue(chara, costumeId, container.Image.sprite, CurrentHeadCostumeId, dressdata?.MasterDressId ?? 0);
                     }
@@ -1279,7 +1282,7 @@ public partial class UmaViewerUI : MonoBehaviour
                 container.Button.onClick.AddListener(() =>
                 {
                     CurrentHeadCostumeId = head_costumeId;
-                    if (!LiveSelectPannel.activeInHierarchy || !CurrentSeletChara)
+                    if (!IsSelectingCharacter)
                     {
                         HighlightChildImage(HeadCostumeList.content, container);
                     }

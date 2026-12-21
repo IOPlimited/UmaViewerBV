@@ -83,6 +83,13 @@ public partial class UmaDatabaseController
             DateYear=DateTimeOffset.FromUnixTimeSeconds(Convert.ToInt64(rows[0]["start_date"])).Year
         };
     }
+    internal List<DataRow> ReadRaceGoals() => ReadMaster(masterDb,
+        "SELECT c.race_track_id,c.ground,r.goal_gate,r.goal_flower,r.thumbnail_id,t.text FROM race r " +
+        "JOIN race_course_set c ON c.id=r.course_set LEFT JOIN text_data t ON t.category=33 AND t.`index`=r.thumbnail_id " +
+        "WHERE r.grade=100 AND r.goal_gate>0 AND r.goal_gate<300 ORDER BY r.id");
+
+    internal string ReadTrackName(int trackId) => ReadLiveTitleText(35, trackId);
+
     string ReadLiveTitleText(int category, int musicId)
     {
         // MasterLiveData.LiveData.get_Author 3eed320 selects text category17.
