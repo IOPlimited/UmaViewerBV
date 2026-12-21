@@ -3,12 +3,11 @@ using UnityEngine;
 
 namespace Gallop.Live.Cutt
 {
-    // 子系统 A7b（Exposure/ToneCurve 轨道）。
-    // 字段名与偏移取自 umamusume.dll 反汇编 TypeTree：
-    //   LiveTimelineKeyExposureData  (Gallop_Live_disasm.txt:118133-118139)
+    // 原生 TypeTree 中的字段布局
+    //   LiveTimelineKeyExposureData
     //     IsEnable(bool,+48) DepthMask(f32,+52) Gain(f32,+56)
     //     Lift(f32,+60) MaskGain(f32,+64) MaskLift(f32,+68)
-    //   LiveTimelineKeyToneCurveData (Gallop_Live_disasm.txt:120274-120282)
+    //   LiveTimelineKeyToneCurveData
     //     IsEnable(bool,+48) DepthMask(f32,+52) ToneAnimationCurve(+56)
     //     MinCorrectionLevel(+64) MaxCorrectionLevel(+80)
     //     MaskToneCurve(+96) MaskMinCorrectionLevel(+104) MaskMaxCorrectionLevel(+120)

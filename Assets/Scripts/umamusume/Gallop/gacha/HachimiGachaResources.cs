@@ -32,6 +32,9 @@ internal static class HachimiGachaResources
     internal static Texture2D LoadComment(int card) =>
         LoadTexture($"comments/gacha_comment_{card:D6}.png");
 
+    internal static Texture2D LoadBloomComment(string gamePath) =>
+        LoadTexture("comments/" + Path.GetFileName(gamePath) + ".png");
+
     private static ZipArchive Archive
     {
         get
@@ -41,8 +44,7 @@ internal static class HachimiGachaResources
             var resource = Resources.Load<TextAsset>("Localize/gacha-zh-CN");
             if (!resource)
                 throw new FileNotFoundException("Bundled CutIn Chinese resources are missing.");
-            // Keep one archive for the application lifetime; only the two active
-            // textures are decoded, and GachaPreviewFlash disposes those textures.
+            // Share the archive for the application lifetime. Each player owns its decoded textures.
             archive = new ZipArchive(new MemoryStream(resource.bytes, false), ZipArchiveMode.Read);
             Resources.UnloadAsset(resource);
             return archive;

@@ -42,5 +42,6 @@ namespace Gallop
         public TargetInfo[] TargetInfoArray => _targetInfoArray;
         public float EffectDuration => _effectDuration;
         public float EffectScaleMax => _effectScaleMax;
+        public AnimationCurve EffectScaleCurveByVelocity => _effectScaleCurveByVelocity;
     }
 }

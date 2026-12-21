@@ -6,36 +6,29 @@ using UnityEngine.UI;
 using Text = UnityEngine.UI.Text;
 
 /// <summary>
-/// Runtime UI translation.
-///
-/// The scenes keep their original English strings; when the selected language is Chinese each
-/// TMP label is swapped for the matching entry in Resources/UI/zh-CN.json (keyed by the exact
-/// original text). Selecting any other language restores the original strings, so the English
-/// UI stays untouched.
+/// Scene labels keep their English source. Dynamic controls use T with the same keys.
+/// Bundled UI tables can be overridden by translations/ui-{locale}.json beside the player.
 /// </summary>
 public static class UiLocalization
 {
-    private const string ResourcePath = "UI/zh-CN";
-
-    private static Dictionary<string, string> zhMap;
+    private static readonly Dictionary<Language, Dictionary<string, string>> tables =
+        new Dictionary<Language, Dictionary<string, string>>();
     private static readonly Dictionary<TMP_Text, string> originals = new Dictionary<TMP_Text, string>();
     private static readonly Dictionary<Text, string> legacyOriginals = new Dictionary<Text, string>();
     private static TMP_FontAsset cjkFont;
     private static readonly Dictionary<TMP_Dropdown, List<string>> originalOptions =
         new Dictionary<TMP_Dropdown, List<string>>();
-    private static bool loadFailed;
 
     public static void Apply(Language language)
     {
         Prune();
 
-        if (language != Language.Cn)
+        var table = GetTable(language);
+        if (table == null)
         {
             Restore();
             return;
         }
-
-        if (!Load()) return;
 
         foreach (TMP_Text text in Object.FindObjectsOfType<TMP_Text>(true))
         {
@@ -51,9 +44,10 @@ public static class UiLocalization
 
             if (string.IsNullOrEmpty(original)) continue;
 
-            if (zhMap.TryGetValue(original, out string translated) && text.text != translated)
+            string target = Translate(table, original);
+            if (text.text != target)
             {
-                text.text = translated;
+                text.text = target;
                 text.ForceMeshUpdate();
             }
         }
@@ -64,6 +58,8 @@ public static class UiLocalization
         foreach (Text text in Object.FindObjectsOfType<Text>(true))
         {
             if (text == null) continue;
+            var input = text.GetComponentInParent<InputField>(true);
+            if (input != null && input.textComponent == text) continue;
 
             if (!legacyOriginals.TryGetValue(text, out string original))
             {
@@ -73,9 +69,10 @@ public static class UiLocalization
 
             if (string.IsNullOrEmpty(original)) continue;
 
-            if (zhMap.TryGetValue(original, out string translated) && text.text != translated)
+            string target = Translate(table, original);
+            if (text.text != target)
             {
-                text.text = translated;
+                text.text = target;
             }
         }
 
@@ -104,7 +101,7 @@ public static class UiLocalization
 
                 if (string.IsNullOrEmpty(text)) continue;
 
-                string target = zhMap.TryGetValue(text, out string zh) ? zh : text;
+                string target = Translate(table, text);
 
                 if (dropdown.options[i].text != target)
                 {
@@ -216,34 +213,45 @@ public static class UiLocalization
         }
     }
 
-    private static bool Load()
+    public static string T(string english)
     {
-        if (zhMap != null) return zhMap.Count > 0;
-        if (loadFailed) return false;
+        if (string.IsNullOrEmpty(english)) return english;
+        return Translate(GetTable(Config.Instance?.Language ?? Language.En), english);
+    }
 
-        zhMap = new Dictionary<string, string>();
+    private static string Translate(Dictionary<string, string> table, string original) =>
+        table != null && table.TryGetValue(original, out string translated) ? translated : original;
 
-        // Bundled table first, then the on-disk override: wording can be corrected by editing
-        // {exe}/translations/ui-zh-CN.json without rebuilding the player.
-        TextAsset asset = Resources.Load<TextAsset>(ResourcePath);
+    private static Dictionary<string, string> GetTable(Language language)
+    {
+        string locale = language switch
+        {
+            Language.Cn => "zh-CN",
+            Language.Jp => "ja-JP",
+            _ => null
+        };
+        if (locale == null) return null;
+        if (tables.TryGetValue(language, out var table)) return table;
 
+        table = new Dictionary<string, string>();
+        string resourcePath = "UI/" + locale;
+        TextAsset asset = Resources.Load<TextAsset>(resourcePath);
         if (asset != null)
         {
-            Merge(asset.text, "Resources/" + ResourcePath);
+            Merge(table, asset.text, "Resources/" + resourcePath);
         }
         else
         {
-            Debug.LogWarning(
-                "[UiLocalization] Resources/" + ResourcePath + ".json is missing; using the on-disk override only.");
+            Debug.LogWarning("[UiLocalization] Missing Resources/" + resourcePath + ".json");
         }
 
-        string overridePath = LocalOverridePath;
-
-        if (!string.IsNullOrEmpty(overridePath) && System.IO.File.Exists(overridePath))
+        string root = System.IO.Directory.GetParent(Application.dataPath)?.FullName;
+        string overridePath = root == null ? null : System.IO.Path.Combine(root, "translations", "ui-" + locale + ".json");
+        if (System.IO.File.Exists(overridePath))
         {
             try
             {
-                Merge(System.IO.File.ReadAllText(overridePath), overridePath);
+                Merge(table, System.IO.File.ReadAllText(overridePath), overridePath);
             }
             catch (System.Exception ex)
             {
@@ -251,43 +259,8 @@ public static class UiLocalization
             }
         }
 
-        if (zhMap.Count == 0)
-        {
-            loadFailed = true;
-            return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Translates a label that is concatenated at runtime (e.g. "Members Count: " + n).
-    /// Returns the input unchanged when the table has no entry or the UI is not Chinese.
-    /// </summary>
-    public static string T(string english)
-    {
-        if (string.IsNullOrEmpty(english)) return english;
-
-        if (Config.Instance == null || Config.Instance.Language != Language.Cn) return english;
-
-        if (!Load()) return english;
-
-        return zhMap.TryGetValue(english, out string translated) && !string.IsNullOrEmpty(translated)
-            ? translated
-            : english;
-    }
-
-    /// <summary>{exe}/translations/ui-zh-CN.json — wording fixes that survive without a rebuild.</summary>
-    private static string LocalOverridePath
-    {
-        get
-        {
-            string root = System.IO.Directory.GetParent(Application.dataPath)?.FullName;
-
-            return string.IsNullOrEmpty(root)
-                ? null
-                : System.IO.Path.Combine(root, "translations", "ui-zh-CN.json");
-        }
+        tables[language] = table;
+        return table;
     }
 
     /// <summary>
@@ -326,7 +299,7 @@ public static class UiLocalization
         }
     }
 
-    private static void Merge(string json, string source)
+    private static void Merge(Dictionary<string, string> destination, string json, string source)
     {
         if (string.IsNullOrEmpty(json)) return;
 
@@ -341,7 +314,7 @@ public static class UiLocalization
             {
                 if (!string.IsNullOrEmpty(pair.Key) && !string.IsNullOrEmpty(pair.Value))
                 {
-                    zhMap[pair.Key] = pair.Value;
+                    destination[pair.Key] = pair.Value;
                 }
             }
 

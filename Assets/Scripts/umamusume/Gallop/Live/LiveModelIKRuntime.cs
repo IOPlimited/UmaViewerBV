@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using IK;
 using UnityEngine;
-using Gallop.Live.Cutt;
 
 namespace Gallop.Live
 {
@@ -17,14 +16,10 @@ namespace Gallop.Live
 
         public LiveLimbIKRuntime(Func<string,Transform> find)
         {
-            string[] ends={"Wrist_L","Wrist_R","Ankle_L","Ankle_R"};
-            string[] poles={"Wrist_L_Pole","Wrist_R_Pole","Foot_L_Pole","Foot_R_Pole"};
-            string[] targets={"Wrist_L_Target","Wrist_R_Target","Foot_L_Target","Foot_R_Target"};
-            for(int i=0;i<4;i++)
-            {
-                var limb=Limbs[i]=new LiveGallopTwoBoneIKRuntime();
-                limb.Initialize(find(ends[i]),find(poles[i]),find(targets[i]));
-            }
+            Limbs[0] = CharacterRig.BindLimb(find("Wrist_L"), find("Wrist_L_Pole"), find("Wrist_L_Target"));
+            Limbs[1] = CharacterRig.BindLimb(find("Wrist_R"), find("Wrist_R_Pole"), find("Wrist_R_Target"));
+            Limbs[2] = CharacterRig.BindLeftAnkle(find);
+            Limbs[3] = CharacterRig.BindRightAnkle(find);
         }
 
         public void RecalcJointDistance(){foreach(var limb in Limbs)limb.RecalcJointDistance();}
@@ -79,25 +74,9 @@ namespace Gallop.Live
             HasIKCollision=Limb.Collision!=null;
         }
 
-        public static float GetHeightRate(float totalScale)
-        {
-            float minimum=BitConverter.Int32BitsToSingle(unchecked((int)0x3f53b646));
-            float range=BitConverter.Int32BitsToSingle(unchecked((int)0x3ead0e54));
-            return Mathf.Clamp01(LiveTimelineControl.MonitorFloat32(
-                LiveTimelineControl.MonitorFloat32(totalScale-minimum)/range));
-        }
+        public static float GetHeightRate(float totalScale) => CharacterRig.GetHeightRate(totalScale);
 
-        public static Transform[] AddFootNodes(Transform parent,IDictionary<string,Transform> cache)
-        {
-            string[] names={"Foot_L_Pole","Foot_R_Pole","Foot_L_Target","Foot_R_Target"};
-            var result=new Transform[names.Length];
-            for(int i=0;i<names.Length;i++)
-            {
-                var node=result[i]=new GameObject(names[i]).transform;
-                node.SetParent(parent,false);node.localPosition=Vector3.zero;node.localRotation=Quaternion.identity;node.localScale=Vector3.one;
-                if(!cache.ContainsKey(names[i]))cache.Add(names[i],node);
-            }
-            return result;
-        }
+        public static Transform[] AddFootNodes(Transform parent, IDictionary<string, Transform> cache) =>
+            CharacterRig.AddFootNodes(parent, cache);
     }
 }

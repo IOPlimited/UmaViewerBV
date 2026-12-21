@@ -11,8 +11,7 @@ internal sealed class GachaMonitorCamera : IDisposable
 {
     private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
     private readonly GameObject root;
-    private readonly Animator animator;
-    private readonly AnimatorOverrideController controller;
+    private readonly MotionCameraSampler sampler;
     private readonly RenderTexture texture;
     private readonly MonitorTrack track;
     private readonly List<Receiver> receivers = new List<Receiver>();
@@ -55,13 +54,7 @@ internal sealed class GachaMonitorCamera : IDisposable
         Camera.aspect = (float)resolution.x / resolution.y;
         Camera.allowMSAA = settings?.UseMSAA_MonitorCamera == true;
         Camera.enabled = false;
-        var motion = new GameObject("Monitor camera motion");
-        motion.transform.SetParent(parent, false);
-        animator = motion.AddComponent<Animator>();
-        controller = Object.Instantiate(UmaViewerBuilder.Instance.CameraOverrideController);
-        animator.runtimeAnimatorController = controller;
-        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-        animator.speed = 0f;
+        sampler = new MotionCameraSampler(parent);
         foreach (var marker in markers)
             receivers.Add(new Receiver(marker, texture));
     }
@@ -73,29 +66,25 @@ internal sealed class GachaMonitorCamera : IDisposable
         Camera.enabled = enable?._isEnable == true && motion?._enable == true && motion._clip;
         if (!Camera.enabled)
             return;
-        var source = animator.transform;
         if (previous != motion)
         {
-            source.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            source.localScale = Vector3.one;
-            controller["clip_1"] = motion._clip;
+            sampler.Bind(motion._clip);
             previous = motion;
         }
         float elapsed = Mathf.Max(0f, time - motion._frame / 30f) * motion._playSpeed;
         if (motion._playLength > 0f)
             elapsed = Mathf.Min(elapsed, motion._playLength);
         float normalized = motion._clip.length > 0f ? (elapsed + motion._motionHeadTime) / motion._clip.length : 0f;
-        animator.Play("motion_1", 0, Mathf.Clamp01(normalized));
-        animator.Update(0f);
+        var source = sampler.Sample(Mathf.Clamp01(normalized));
         var target = Current(track.CameraTargetKeys, frame);
         var (locator, scale) = target?._useTargetCharacter == true ? targetResolver(target._targetCharacterId) : (null, 1f);
         var parameters = Current(track.CameraParamKeys, frame);
         Quaternion rotationOffset = Quaternion.Euler(parameters?.RotationOffset?.OrZero ?? Vector3.zero);
-        Vector3 position = rotationOffset * (source.localPosition * scale + (parameters?.PositionOffset?.OrZero ?? Vector3.zero));
-        Quaternion rotation = rotationOffset * source.localRotation * Quaternion.Euler(0f, 180f, 0f);
+        Vector3 position = rotationOffset * (source.Position * scale + (parameters?.PositionOffset?.OrZero ?? Vector3.zero));
+        Quaternion rotation = rotationOffset * source.Rotation;
         Camera.transform.SetLocalPositionAndRotation(locator ? locator.localPosition + locator.localRotation * position : position,
             locator ? locator.localRotation * rotation : rotation);
-        Camera.fieldOfView = Mathf.Clamp(source.localScale.x, 1f, 179f);
+        Camera.fieldOfView = source.Fov;
         Camera.nearClipPlane = parameters?._nearClipPlane?.Or(0.1f) ?? 0.1f;
         Camera.farClipPlane = parameters?._farClipPlane?.Or(2000f) ?? 2000f;
     }
@@ -123,8 +112,7 @@ internal sealed class GachaMonitorCamera : IDisposable
             receiver.Restore();
         texture.Release();
         Object.Destroy(texture);
-        Object.Destroy(controller);
-        Object.Destroy(animator.gameObject);
+        sampler.Dispose();
         Object.Destroy(root);
     }
 

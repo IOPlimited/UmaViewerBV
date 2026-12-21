@@ -30,6 +30,10 @@ namespace Gallop
         [SerializeField] 
         private SettingData[] _settingDataArray; 
         public SettingData[] Settings=>_settingDataArray;
+        // Preview settings are expanded once per matching instance material.
+        // Native Model components need the original authored job array instead.
+        private SettingData[] modelSettings;
+        internal SettingData[] ModelSettings => modelSettings ?? _settingDataArray;
 
         [Serializable]
         public class SettingData 
@@ -56,6 +60,7 @@ namespace Gallop
             var instance = Instantiate(this);
             instance.name = name;
             instance.magicClock = 0;
+            instance.modelSettings = ModelSettings;
             var settings = new List<SettingData>();
             foreach (var source in _settingDataArray)
             {

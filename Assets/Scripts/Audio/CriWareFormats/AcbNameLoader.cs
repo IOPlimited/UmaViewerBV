@@ -110,6 +110,7 @@ namespace CriWareFormats
         private bool isMemory;
         private int targetWaveId;
         private int targetPort;
+        private Action<Waveform> visitWave;
 
         private int synthDepth;
         private int sequenceDepth;
@@ -213,6 +214,11 @@ namespace CriWareFormats
 
             ref Waveform r = ref waveform[index];
 
+            if (visitWave != null)
+            {
+                visitWave(r);
+                return;
+            }
             if (r.Id != targetWaveId)
                 return;
 
@@ -678,6 +684,31 @@ namespace CriWareFormats
             cueNameName = r.Name;
 
             LoadAcbCue(r.CueIndex);
+        }
+
+        internal HashSet<int> FindWaveIds(string requested, bool memory)
+        {
+            isMemory = memory;
+            var ids = new HashSet<int>();
+            PreloadAcbCueName();
+            for (int row = 0; row < cueNameRows; row++)
+            {
+                var entry = cueName[row];
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+                bool Matches(string names) => names.Split(';').Any(part =>
+                    string.Equals(part.Trim(), requested, StringComparison.OrdinalIgnoreCase));
+                bool full = Matches(entry.Name);
+                bool preload = memory && Matches(entry.Name + " [pre]");
+                if (!full && !preload) continue;
+                visitWave = wave => {
+                    if ((memory ? wave.Streaming != 1 : wave.Streaming != 0) &&
+                        (memory && wave.Streaming == 2 ? preload : full))
+                        ids.Add(wave.Id);
+                };
+                try { LoadAcbCue(entry.CueIndex); }
+                finally { visitWave = null; }
+            }
+            return ids;
         }
 
         public string LoadWaveName(int waveId, int port, bool memory)

@@ -36,6 +36,11 @@ public class TearController
         AttachBone_3_L = headBone.transform.Find("Eye_tear_attach_03_L");
         AttachBone_3_R = headBone.transform.Find("Eye_tear_attach_03_R");
 
+        chin = headBone.Find("Chin");
+        if (chin) defaultChin = chin.localPosition;
+        if (AttachBone_3_L) defaultLeft = AttachBone_3_L.localPosition;
+        if (AttachBone_3_R) defaultRight = AttachBone_3_R.localPosition;
+
         TearObject_0 = tearPrefab_0;
         AssetHolder0 = TearObject_0.GetComponent<AssetHolder>();
         TearMaterial_0 = TearObject_0.GetComponentInChildren<SkinnedMeshRenderer>().material;
@@ -132,11 +137,138 @@ public class TearController
         Animator_1.speed = speed;
     }
 
+    // Story has its own pausable clock. A slot remains independent of the
+    // driven-key locator until its fade-out finishes.
+    internal bool StoryDriven => storyClip;
+    private AnimationClip storyClip;
+    private readonly Transform chin;
+    private readonly Vector3 defaultChin, defaultLeft, defaultRight;
+    private Transform inner, middle, outer, joint0, joint1, joint2;
+    private bool storyVisible, waitForBlink, loop, followJoints;
+    private float minTime, maxTime;
+    private float storyTime, storyAlpha, storyFade;
+    private const float FadeSeconds = .2f;
+
+    internal void SetStoryDrop(int resource, int side, bool show, float alpha, float speed)
+    {
+        if (!show)
+        {
+            if (!storyClip) return;
+            if (waitForBlink) ResetStoryDrop();
+            else storyVisible = false;
+            return;
+        }
+        if (!storyClip)
+        {
+            SetObject(resource);
+            SetDir(side);
+            storyClip = CurrentAssetHolder.Get<AnimationClip>("default_animation");
+            loop = CurrentAssetHolder.GetValue("loop") > 0f;
+            followJoints = CurrentAssetHolder.GetValue("attach_type") == 1;
+            minTime = CurrentAssetHolder.GetValue("normalize_min_time");
+            maxTime = CurrentAssetHolder.GetValue("normalize_max_time");
+            middle = side == 0 ? AttachBone_2_L : AttachBone_2_R;
+            outer = side == 0 ? AttachBone_3_L : AttachBone_3_R;
+            if (followJoints)
+            {
+                inner = middle.parent.Find(side == 0 ? "Eye_tear_attach_01_L" : "Eye_tear_attach_01_R");
+                joint0 = CurrentAnimator.transform.Find("joint000");
+                joint1 = joint0.Find("joint001");
+                joint2 = joint0.Find("joint002");
+            }
+            CurrentAnimator.enabled = false;
+            waitForBlink = true;
+        }
+        storyVisible = true;
+        storyAlpha = alpha;
+        SetSpeed(speed);
+    }
+
+    internal void SampleStoryDrop(float delta, bool blinking)
+    {
+        if (!storyClip || (waitForBlink && blinking)) return;
+        waitForBlink = false;
+        storyFade = Mathf.MoveTowards(storyFade, storyVisible ? 1f : 0f, delta / FadeSeconds);
+        if (!storyVisible && storyFade <= 0f)
+        {
+            ResetStoryDrop();
+            return;
+        }
+        // Both animation clips are imported as looping. The prefab decides
+        // whether this particular effect ends after one cycle.
+        storyTime += delta * Speed;
+        if (storyTime >= storyClip.length)
+        {
+            if (!loop)
+            {
+                ResetStoryDrop();
+                return;
+            }
+            storyTime = Mathf.Repeat(storyTime, storyClip.length);
+        }
+        SetWegiht(storyFade * storyAlpha);
+        if (Weight <= 0f) return;
+        storyClip.SampleAnimation(CurrentAnimator.gameObject, storyTime);
+        float normalized = storyTime / storyClip.length;
+        if (followJoints)
+        {
+            // Attach01 follows the animated eyelid, including blinks.
+            Follow(joint0, middle);
+            Follow(joint1, inner);
+            Follow(joint2, outer);
+        }
+        else if (!blinking && chin)
+        {
+            FollowCheek(Mathf.InverseLerp(minTime, maxTime, normalized));
+        }
+        ApplyOffset(normalized);
+    }
+
+    private static void Follow(Transform joint, Transform source)
+    {
+        joint.position = source.position;
+        joint.localScale = source.localScale;
+    }
+
+    // Attach00 blends away the eyelid displacement as the drop reaches the chin.
+    private void FollowCheek(float progress)
+    {
+        bool right = CurrentDir > 0;
+        var origin = right ? defaultRight : defaultLeft;
+        var offset = chin.localPosition - defaultChin;
+        offset.x = 0f;
+        var start = outer.localPosition;
+        var span = start - chin.localPosition;
+        var rest = origin - defaultChin;
+        var scale = new Vector3(
+            Mathf.Abs(start.x) / Mathf.Max(Mathf.Abs(origin.x), 1e-6f),
+            Mathf.Abs(span.y) / Mathf.Max(Mathf.Abs(rest.y), 1e-6f),
+            (Mathf.Abs(span.z) + .1f) / (Mathf.Abs(rest.z) + .1f));
+        var root = CurrentAnimator.transform;
+        root.localPosition = Vector3.Lerp(start, origin + offset, progress);
+        scale = Vector3.Lerp(scale, Vector3.one, progress);
+        if (right) scale.x = -scale.x;
+        root.localScale = scale;
+    }
+
+    internal void ResetStoryDrop()
+    {
+        if (!storyClip) return;
+        SetWegiht(0f);
+        CurrentAnimator.enabled = true;
+        storyClip = null;
+        storyTime = storyFade = 0f;
+        SetSpeed(1f);
+    }
+
     public void UpdateOffset()
     {
-        if (Weight <= 0) return;
+        if (Weight <= 0 || StoryDriven) return;
+        ApplyOffset(Mathf.Repeat(CurrentAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1));
+    }
 
-        var time = Mathf.Repeat(CurrentAnimator.GetCurrentAnimatorStateInfo(0).normalizedTime,1);
+    private void ApplyOffset(float time)
+    {
         var width = (int)CurrentAssetHolder._assetTableValue["texture_width"];
         var height = (int)CurrentAssetHolder._assetTableValue["texture_height"];
         var partWidth = (int)CurrentAssetHolder._assetTableValue["texture_part_width"];

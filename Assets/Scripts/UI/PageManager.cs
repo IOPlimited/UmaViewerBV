@@ -21,7 +21,7 @@ public class PageManager : MonoBehaviour
         Entries = entries;
         if (SearchText)
             SearchText.text = "";
-        ShowCount = Mathf.FloorToInt(ScrollRect.GetComponent<RectTransform>().rect.height / ContainerPrefab.GetComponent<RectTransform>().rect.height);
+        ShowCount = Mathf.Max(1, Mathf.FloorToInt(ScrollRect.GetComponent<RectTransform>().rect.height / ContainerPrefab.GetComponent<RectTransform>().rect.height));
         totalPage = Mathf.CeilToInt(entries.Count / (float)ShowCount);
         if (totalPage > 0)
         {
@@ -116,6 +116,7 @@ public class PageManager : MonoBehaviour
                 container.Image.sprite = entry.Sprite;
                 container.Image.enabled = true;
             }
+            entry.OnCreate?.Invoke(container);
             container.Button.onClick.AddListener(()=> { entry.OnClick(container); });
         }
     }
@@ -139,12 +140,16 @@ public class PageManager : MonoBehaviour
         else
         {
             SubEntries = new List<Entry>(Entries.Where(a => a.Name.Contains(val)));
-            ShowCount = Mathf.FloorToInt(ScrollRect.GetComponent<RectTransform>().rect.height / ContainerPrefab.GetComponent<RectTransform>().rect.height);
+            ShowCount = Mathf.Max(1, Mathf.FloorToInt(ScrollRect.GetComponent<RectTransform>().rect.height / ContainerPrefab.GetComponent<RectTransform>().rect.height));
             totalPage = Mathf.CeilToInt(SubEntries.Count / (float)ShowCount);
             if (totalPage > 0)
             {
                 currentPage = 0;
                 LoadPage(currentPage);
+            }
+            else
+            {
+                ((Text)PageText.placeholder).text = "- / -";
             }
         }
     }
@@ -179,6 +184,7 @@ public class PageManager : MonoBehaviour
         public Sprite Sprite;
         public bool UseLocalizedText;
         public bool EnablePressScaleFeedback;
+        public UnityEngine.Events.UnityAction<UmaUIContainer> OnCreate;
         public UnityEngine.Events.UnityAction<UmaUIContainer> OnClick;
     }
 }

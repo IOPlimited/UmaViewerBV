@@ -19,11 +19,11 @@ public static class PMXExportPanel
         }
 
         Toggle physics = null, rename = null, organize = null;
-        Popup popup = Popup.Create("", 560, 360, "导出", () =>
+        Popup popup = Popup.Create("", 560, 360, UiLocalization.T("Export"), () =>
         {
             if (container != null)
                 Save(container, new PMXExportOptions(physics.isOn, rename.isOn, organize.isOn));
-        }, "取消");
+        }, UiLocalization.T("Cancel"));
         Transform live = UmaViewerUI.Instance.LiveSelectPannel.transform;
         var panel = (RectTransform)popup.transform.Find("Panel");
         // Keep the existing full-screen modal blocker, replacing only its contents
@@ -39,7 +39,7 @@ public static class PMXExportPanel
         header.anchorMin = new Vector2(0, 1); header.anchorMax = Vector2.one;
         header.pivot = new Vector2(.5f, 1);
         Text title = header.GetComponentInChildren<Text>();
-        title.text = "PMX 导出";
+        title.text = UiLocalization.T("PMX Export");
         title.rectTransform.anchorMin = Vector2.zero; title.rectTransform.anchorMax = Vector2.one;
         title.rectTransform.offsetMin = new Vector2(55, 0); title.rectTransform.offsetMax = new Vector2(-55, 0);
 
@@ -51,18 +51,18 @@ public static class PMXExportPanel
         ((RectTransform)close.transform).pivot = Vector2.one;
 
         Toggle toggleTemplate = live.Find("StageToggle").GetComponent<Toggle>();
-        physics = AddToggle(panel, toggleTemplate, "刚体生成 (WIP)", 88, false);
-        rename = AddToggle(panel, toggleTemplate, "骨骼重命名", 148, true);
-        organize = AddToggle(panel, toggleTemplate, "骨骼整理", 208, true);
+        physics = AddToggle(panel, toggleTemplate, UiLocalization.T("Generate rigid bodies (WIP)"), 88, false);
+        rename = AddToggle(panel, toggleTemplate, UiLocalization.T("Rename bones"), 148, true);
+        organize = AddToggle(panel, toggleTemplate, UiLocalization.T("Organize bones"), 208, true);
 
         Button export = UnityEngine.Object.Instantiate(live.Find("PlayButtton").GetComponent<Button>(), panel);
         export.name = "ExportButton";
         export.onClick = new Button.ButtonClickedEvent();
         export.onClick.AddListener(popup.OnAcceptButtonClick);
-        export.GetComponentInChildren<Text>().text = "导出";
+        export.GetComponentInChildren<Text>().text = UiLocalization.T("Export");
         Place((RectTransform)export.transform, new Vector2(.5f, 0), new Vector2(0, 40), new Vector2(220, 50));
 #else
-        UmaViewerUI.Instance.ShowMessage("Not supported on this platform", UIMessageType.Warning);
+        UmaViewerUI.Instance.ShowMessage(UiLocalization.T("Not supported on this platform"), UIMessageType.Warning);
 #endif
     }
 
@@ -104,7 +104,7 @@ public static class PMXExportPanel
             var character = container as UmaContainerCharacter;
             var entry = character != null ? character.CharaEntry : null;
             string name = entry != null ? $"{entry.Id}_{entry.GetName()}" : container.name;
-            string path = StandaloneFileBrowser.SaveFilePanel("Save PMX File", Config.Instance.MainPath, name, "pmx");
+            string path = StandaloneFileBrowser.SaveFilePanel(UiLocalization.T("Save PMX File"), Config.Instance.MainPath, name, "pmx");
             if (string.IsNullOrEmpty(path)) return;
             if (character != null) ModelExporter.ExportModel(character, path, options);
             else ModelExporter.ExportModel(container, path, options);

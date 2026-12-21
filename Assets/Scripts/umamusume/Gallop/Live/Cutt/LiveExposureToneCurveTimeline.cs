@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Gallop.Live.Cutt
 {
-    // 子系统 A7b：Exposure/ToneCurve 轨道求值器。
+    // Exposure/ToneCurve 轨道求值器。
     //
     // 原生对照（Gallop_Live_disasm.txt）：
     //  - AlterUpdate_Exposure  RVA=0x1acfde0（调用点 0x1ac9e0f，sheet+0x1A8 键表）

@@ -1,0 +1,20 @@
+Story, StoryRace and Home dialogue translations
+
+Source: Hachimi-Hachimi/tl-zh-cn
+https://github.com/Hachimi-Hachimi/tl-zh-cn
+Revision: 8b818b84ee96aa0fa0622c4a23e1f3eb9bb7eef6
+
+Translations are provided by the Hachimi Simplified Chinese translation
+contributors, maintained by yingyingyingqwq. Some translations originate
+from Trainers' Legend G, whose contributors and progress are credited at:
+https://github.com/MinamiChiwa/Trainers-Legend-G-TRANS
+https://github.com/MinamiChiwa/Trainers-Legend-G-TRANS/blob/master/translation-progress.md
+
+The upstream repository identifies CC BY-NC-SA 4.0 for its translations:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+StoryRace captions and choices use the original JSON arrays under
+localized_data/assets/race/storyrace/text at the same revision.
+The embedded archive contains the original translation JSON files,
+the upstream README and SOURCE.json recording the exact source revision.
+The surrounding UmaViewer source retains its own license.

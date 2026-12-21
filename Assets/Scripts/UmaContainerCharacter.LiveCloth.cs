@@ -32,7 +32,7 @@ public partial class UmaContainerCharacter
 
     public void InitializeLiveClothResources()
     {
-        if (!IsLive || LiveClothAssets != null)
+        if ((!IsLive && !UsesStoryCloth) || LiveClothAssets != null)
             return;
         var dress = UmaDatabaseController.Instance.ReadDressData(LiveMasterDressId);
         int D(string name) => Convert.ToInt32(dress[name]);
@@ -62,7 +62,7 @@ public partial class UmaContainerCharacter
         LiveClothPaths = LiveClothPathBuilder.Build(LiveClothIdentity);
         LiveClothAssets = new ClothAsset();
         LiveClothAssets.InitClothData();
-        LiveClothAssets.ClothCategory = CySpringDataContainer.Category.Live;
+        LiveClothAssets.ClothCategory = PlaybackClothCategory;
         LiveClothResourceImporter.Import(new LiveClothImporterOwner(this), LiveClothPaths);
 
     }

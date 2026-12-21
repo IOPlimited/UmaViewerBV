@@ -83,5 +83,7 @@ namespace Gallop.Live.Cutt
         [SerializeField, JsonProperty("_charaFootGroundData")] private Gallop.CharaFootGroundData _charaFootGroundData;
         public string Folder => _folder;
         public Gallop.CharaFootGroundData CharaFootGroundData => _charaFootGroundData;
+        public string GetPrefabPath() => string.IsNullOrEmpty(_folder)
+            ? "3d/Effect/Live/" + name : "3d/Effect/Live/" + _folder + "/" + name;
     }
 }

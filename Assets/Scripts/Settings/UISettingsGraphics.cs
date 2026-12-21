@@ -167,6 +167,9 @@ public static class UISettingsGraphics
     }
 
     private static InputField AddNumber(Transform parent, string label, string value, bool integer, Func<string, string> submit, Font font)
+        => AddInput(parent, label, value, integer ? InputField.ContentType.IntegerNumber : InputField.ContentType.DecimalNumber, submit, font);
+
+    internal static InputField AddInput(Transform parent, string label, string value, InputField.ContentType type, Func<string, string> submit, Font font)
     {
         var row = new GameObject(label, typeof(RectTransform), typeof(LayoutElement));
         row.transform.SetParent(parent, false);
@@ -186,7 +189,7 @@ public static class UISettingsGraphics
         var input = field.GetComponent<InputField>();
         input.targetGraphic = field.GetComponent<Image>();
         input.textComponent = text;
-        input.contentType = integer ? InputField.ContentType.IntegerNumber : InputField.ContentType.DecimalNumber;
+        input.contentType = type;
         input.text = value;
         input.onEndEdit.AddListener(raw => input.SetTextWithoutNotify(submit(raw)));
         return input;

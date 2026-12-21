@@ -452,10 +452,8 @@ namespace Gallop
             ShaderKinds.PostDiffusionDofBloom_Rich,
             ShaderKinds.PostBloom_Rich,
             ShaderKinds.PostBlit_Rich,
-            // REPORT §10.4-C3：预热集补 RadialBlur / ColorCorrection 系（原生
-            // SetupShaderVariant RVA 0x19ce4c0 走 DofDiffusionBloomOverlayPass.
-            // AddShaderVariant 覆盖整个后处理链）。此前缺失导致首次进 Live 时
-            // Radial/Color pass 需等 GetShader 惰性加载，可能首帧 setup failed。
+            // 原生 SetupShaderVariant（0x19ce4c0）预热整个后处理链。
+            // 提前加载径向模糊和颜色校正，避免 Live 首帧缺少着色器。
             ShaderKinds.RadialBlur,
             ShaderKinds.ColorCorrectionCurves,
             ShaderKinds.ColorCorrectionCurvesSimple,

@@ -70,11 +70,28 @@ namespace Gallop.Live.Cutt
             }
             return true;
         }
+        static bool HasSystemTextMotions(LiveTimelineCharaMotSeqData data,ILiveSystemTextMaster master,int characterId,bool excludeUnique)
+        {
+            foreach(var key in data.keys.thisList)
+            {
+                if(key._useRandomMotionSystemText)
+                {
+                    var groups=data.RandomEntrySystemTextGroups;
+                    int index=key._randomMotionGroupIndex;
+                    if(groups==null||index<0||index>=groups.Length)return false;
+                    var ids=groups[index]?.SystemTextIdArray;
+                    if(ids==null||!ids.Any(id=>TryGetMotion(master,characterId,id,excludeUnique,out _,out _)))return false;
+                }
+                else if(key.overrideMotionSysTextId>0&&!TryGetMotion(master,characterId,key.overrideMotionSysTextId,excludeUnique,out _,out _))
+                    return false;
+            }
+            return true;
+        }
         public static int CreateOverrideCharacterId(LiveTimelineCharaMotSeqData data,ILiveSystemTextMaster master,
             LiveSystemTextCharacter character,int timelineIndex,List<int> playable=null,Action<List<int>> shuffle=null)
         {
             if(playable==null){playable=master.GetPlayableCharacterIds();(shuffle??Shuffle)(playable);}
-            if(!character.IsMob)return -1;
+            if(!character.IsMob&&(playable.Contains(character.CharacterId)||HasSystemTextMotions(data,master,character.CharacterId,false)))return -1;
             int personality=master.GetPersonality(character);
             var candidates=playable.Where(id=>master.GetPersonality(new LiveSystemTextCharacter(id,0))==personality).ToList();
             if(candidates.Count==0)return 1001;
@@ -82,7 +99,8 @@ namespace Gallop.Live.Cutt
             while(candidates.Count>0)
             {
                 int candidate=candidates[index];
-                if(HasRequiredMobMotionCount(data,master,candidate))return candidate;
+                if(HasRequiredMobMotionCount(data,master,candidate)&&
+                    (character.IsMob||HasSystemTextMotions(data,master,candidate,true)))return candidate;
                 candidates.RemoveAt(index);
                 if(candidates.Count>0)index%=candidates.Count;
             }
@@ -92,7 +110,9 @@ namespace Gallop.Live.Cutt
             ILiveSystemTextMaster master,IDictionary<(int,int),int> overrides,int overrideCharacterId=-1,Action<List<int>> shuffle=null)
         {
             if(timelineIndex<0||character.CharacterId==-1)return;
-            if(character.IsMob)
+            bool useCommonMotion=character.IsMob||(!master.GetPlayableCharacterIds().Contains(character.CharacterId)&&
+                !HasSystemTextMotions(data,master,character.CharacterId,false));
+            if(useCommonMotion)
             {
                 var identity=(character.CharacterId,character.MobId);
                 if(!overrides.TryGetValue(identity,out int chosen))
@@ -106,8 +126,9 @@ namespace Gallop.Live.Cutt
             var groups=data.RandomEntrySystemTextGroups;
             if(groups==null||groups.Length==0)return;
             var keys=data.keys.thisList.Where(key=>key._useRandomMotionSystemText).ToList();
+            foreach(var key in keys)key.RandomMotionSystemTextId=0;
             if(keys.Count==0)return;
-            int target=character.IsMob&&data.SystemTextMotionOverrideCharacterId!=-1?data.SystemTextMotionOverrideCharacterId:character.CharacterId;
+            int target=data.SystemTextMotionOverrideCharacterId!=-1?data.SystemTextMotionOverrideCharacterId:character.CharacterId;
             int total=0;
             foreach(var group in groups)
             {
@@ -115,7 +136,7 @@ namespace Gallop.Live.Cutt
                 group.SystemTextIndexCounters=Array.Empty<int>();group.BodyMotionIndexCounter=0;
                 if(group.SystemTextIdArray==null||group.SystemTextIdArray.Length==0)continue;
                 var ids=new List<int>(group.SystemTextIdArray);(shuffle??Shuffle)(ids);
-                group.BodyMotionDictionary=CreateBodyMotionDictionary(master,target,ids,character.IsMob);
+                group.BodyMotionDictionary=CreateBodyMotionDictionary(master,target,ids,useCommonMotion);
                 if(group.BodyMotionDictionary.Count==0)continue;
                 group.IsValid=true;
                 foreach(var list in group.BodyMotionDictionary.Values)total+=list.Count;

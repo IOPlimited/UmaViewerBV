@@ -58,11 +58,11 @@ namespace Gallop.Live
         }
 
         public LivePropPhysics(GameObject instance, string prefabPath,
-            Dictionary<string, Transform> nodes)
+            Dictionary<string, Transform> nodes, Func<string, GameObject> loadCloth = null)
         {
             if (!Requested(instance)) return;
             string path = ClothPath(prefabPath);
-            var prefab = LiveFlashResourceUtility.LoadOnView<GameObject>(path);
+            var prefab = loadCloth != null ? loadCloth(path) : LiveFlashResourceUtility.LoadOnView<GameObject>(path);
             var data = prefab != null ? prefab.GetComponentInChildren<CySpringDataContainer>(true) : null;
             if (data == null)
                 throw new InvalidOperationException("Authored prop requests CySpring but cloth data is missing: " + path);
@@ -75,6 +75,12 @@ namespace Gallop.Live
             controller.LoadFromDataContainers(nodes, null, data, null, null,
                 null, null, null);
             controller.Reset();
+        }
+
+        public void SetEnabled(bool enabled)
+        {
+            if (enabled) controller?.Resume();
+            else controller?.Pause();
         }
 
         public void SetAnimationState(int keyFrame, bool animating, bool reserveWarming)

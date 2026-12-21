@@ -1,0 +1,3522 @@
+{
+  "pathId": 1367874,
+  "assetSHA256": "0c4158b84308e77563b0a743210affb66aa1b7b1bdb64047239c7de8b41d1c7e",
+  "serializedBytes": 18728,
+  "presets": [
+    {
+      "name": "Seq_Pause",
+      "slot": 1,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Diegetic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_NonDiegetic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_Global",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "BGM",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "LIVE",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Seq_Interval",
+      "slot": 1,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Diegetic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_NonDiegetic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "VO",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "BGM_Scene",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "LIVE",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_BgChange",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Diegetic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_Monologue",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Environment",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_Still",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Environment",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_Rev",
+      "slot": 3,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Common",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Skill",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_Environment",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "BGM",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph0_Fanfare",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph1_GateDemo",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph2_Ready",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph3_Start",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph4_Middle",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph5_LastCorner",
+      "slot": 2,
+      "fadeOutMs": 1000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 2000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph6_LastStraight",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph7_Last50m",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph8_GoalAndOverRun",
+      "slot": 2,
+      "fadeOutMs": 1200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 6000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -9.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_bg_0054_Tunnel",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0013_InddorPool",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0063_AirportLobby",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.18000000715255737
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.18000000715255737
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0049_Planetarium",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.009999999776482582
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.009999999776482582
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0035_Theater",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.17000000178813934
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.17000000178813934
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0047_Aquarium",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0089_SchoolCafeteria",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.15000000596046448
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.15000000596046448
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0032_ShoppingMall",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.009999999776482582
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.009999999776482582
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0045_FastFood",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.11999999731779099
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.11999999731779099
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0015_Gym",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.07000000029802322
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0011_Cafeteria",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.07999999821186066
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_9002_General_Outdoor",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_9001_General_Indoor",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05000000074505806
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0050_UmaSpace",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_XL",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.07999999821186066
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_XL",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.07999999821186066
+        }
+      ]
+    },
+    {
+      "name": "Story_Monologue_NoFadeIn",
+      "slot": 3,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_Still_NoFadeIn",
+      "slot": 3,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 0,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Environment",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_bg_0020_SchoolGym",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.029999999329447746
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.029999999329447746
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0014_DanceStudio",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0075_Press_Conference",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.15000000596046448
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.15000000596046448
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_0103_LiveStage",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.019999999552965164
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.019999999552965164
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_1000_UmaSpace_deep",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_L",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_XL",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_1002_Cave",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.18000000715255737
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Dark",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Dark",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        }
+      ]
+    },
+    {
+      "name": "Story_bg_1003_Mic",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Long",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_L",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.1599999964237213
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Long",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.05999999865889549
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.019999999552965164
+        }
+      ]
+    },
+    {
+      "name": "Race_Camera_UmaList",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_RaceTitle",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_GateIn1",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_GameIn2",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_ResultCutIn",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDFar",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDMid",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDNear",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDFar",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDMid",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDNear",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDFar",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDMid",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": 2.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDNear",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDFar_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDMid_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDNear_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDFar_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDMid_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDNear_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDFar_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDMid_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDNear_Vertical",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_Fixed",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph8_Goal",
+      "slot": 4,
+      "fadeOutMs": 1500,
+      "fadeOutCurve": 0,
+      "fadeInMs": 1200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -12.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -16.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -16.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph8_Goal_DynamicCamera",
+      "slot": 4,
+      "fadeOutMs": 1500,
+      "fadeOutCurve": 0,
+      "fadeInMs": 1200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -16.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -16.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph9_OverRun",
+      "slot": 4,
+      "fadeOutMs": 1000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 6000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -12.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_bg_SmallBox",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -12.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Chara",
+          "destination": "RV_Short",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_M",
+          "level": 0.03999999910593033
+        },
+        {
+          "bus": "VO_Chara",
+          "destination": "ER_S",
+          "level": 0.12999999523162842
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "RV_Short",
+          "level": 0.07000000029802322
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_M",
+          "level": 0.03999999910593033
+        },
+        {
+          "bus": "SE_Common",
+          "destination": "ER_S",
+          "level": 0.12999999523162842
+        }
+      ]
+    },
+    {
+      "name": "Story_WhiteOut_Normal",
+      "slot": 4,
+      "fadeOutMs": 3000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 500,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Common",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Story_WhiteOut_Skip",
+      "slot": 4,
+      "fadeOutMs": 500,
+      "fadeOutCurve": 0,
+      "fadeInMs": 500,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_Common",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Seq_Log",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "RV_Short",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "RV_Long",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "ER_L",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "ER_XL",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "ER_M",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "RV_Dark",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "ER_S",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_Environment",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph0_Fanfare_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph1_GateDemo_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph2_Ready_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph3_Start_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph4_Middle_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph5_LastCorner_Landscape",
+      "slot": 2,
+      "fadeOutMs": 1000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 2000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -1.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 4.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -1.2000000476837158,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph6_LastStraight_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -1.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 4.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph7_Last50m_Landscape",
+      "slot": 2,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamic",
+          "decibels": -1.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -6.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph8_GoalAndOverRun_Landscape",
+      "slot": 2,
+      "fadeOutMs": 1200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 6000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -9.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 0,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 0,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph8_Goal_Landscape",
+      "slot": 4,
+      "fadeOutMs": 2000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 2000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -15.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -15.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -12.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Ph9_OverRun_Landscape",
+      "slot": 4,
+      "fadeOutMs": 1000,
+      "fadeOutCurve": 0,
+      "fadeInMs": 6000,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -15.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": null,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_UmaList_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_RaceTitle_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_GateIn1_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_GameIn2_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_ResultCutIn_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDFar_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDMid_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDNear_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDFar_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -5.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDMid_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -11.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDNear_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDFar_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDMid_Landscape",
+      "slot": 4,
+      "fadeOutMs": 500,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": 2.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDNear_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": -1.5,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDFar_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDMid_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FWideDNear_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDFar_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDMid_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -14.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FMidDNear_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDFar_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -5.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicMid",
+          "decibels": 1.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDMid_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 500,
+      "fadeOutCurve": 0,
+      "fadeInMs": 500,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -3.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_FTightDNear_Vertical_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "SE_RaceDynamicFar",
+          "decibels": -30.0,
+          "mute": false,
+          "initial": 1.0
+        },
+        {
+          "bus": "SE_RaceDynamicNear",
+          "decibels": -4.0,
+          "mute": false,
+          "initial": 1.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Race_Camera_Fixed_Landscape",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Jikkyo_Legend_ShoppingMall",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_L",
+          "level": 0.800000011920929
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "EQ_LowPass",
+          "level": 0.5
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "Distortion",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_XL",
+          "level": 0.6000000238418579
+        }
+      ]
+    },
+    {
+      "name": "Jikkyo_Legend_City",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 50,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_L",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_XL",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "RV_Long",
+          "level": 0.699999988079071
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "Distortion",
+          "level": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "name": "Jikkyo_Legend_Tablet",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_L",
+          "level": 0.0
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_XL",
+          "level": 0.0
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "RV_Long",
+          "level": 0.0
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "EQ_LowPass",
+          "level": 1.0
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "Distortion",
+          "level": 0.05000000074505806
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "RV_Dark",
+          "level": 0.0
+        }
+      ]
+    },
+    {
+      "name": "Jikkyo_Legend_HomeElectronicsStore",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": [
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_L",
+          "level": 0.20000000298023224
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "ER_XL",
+          "level": 0.0
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "RV_Long",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "EQ_LowPass",
+          "level": 0.5
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "Distortion",
+          "level": 0.10000000149011612
+        },
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "destination": "RV_Dark",
+          "level": 0.10000000149011612
+        }
+      ]
+    },
+    {
+      "name": "Jikkyo_Pandora",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "VO_Jikkyo_EX",
+          "decibels": 1.0,
+          "mute": false,
+          "initial": 0.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 300,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    },
+    {
+      "name": "Jikkyo_Legend",
+      "slot": 4,
+      "fadeOutMs": 200,
+      "fadeOutCurve": 0,
+      "fadeInMs": 200,
+      "fadeInCurve": 0,
+      "volumes": [
+        {
+          "bus": "VO_Jikkyo_Legend",
+          "decibels": 0.0,
+          "mute": false,
+          "initial": 0.0
+        }
+      ],
+      "effectPriority": 0,
+      "effectFadeOutMs": 100,
+      "effectFadeOutCurve": 0,
+      "effectFadeInMs": 100,
+      "effectFadeInCurve": 0,
+      "effects": []
+    }
+  ],
+  "options": [
+    {
+      "name": "Config_BGM",
+      "buses": [
+        "BGM"
+      ]
+    },
+    {
+      "name": "Config_SE",
+      "buses": [
+        "SE"
+      ]
+    },
+    {
+      "name": "Config_Chara",
+      "buses": [
+        "VO_Chara",
+        "VO_StoryJikkyo"
+      ]
+    },
+    {
+      "name": "Config_Jikkyo",
+      "buses": [
+        "VO_Jikkyo"
+      ]
+    },
+    {
+      "name": "Config_LIVE",
+      "buses": [
+        "LIVE"
+      ]
+    }
+  ]
+}

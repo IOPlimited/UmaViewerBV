@@ -22,6 +22,7 @@ namespace Gallop.Live
             CheekPretenseThreshold=.775f,NosePretenseThreshold=.775f,HairNormalBlend=1,
             EyeToonStep=.4f,EyeToonFeather=.01f,EyeSaturation=1 };
         public bool UseGlobalDirection;
+        internal bool HairFollowsFaceLight;
         public Quaternion GlobalRotation=Quaternion.identity;
         public bool UseGlobalOffset;
         public Quaternion GlobalOffset=Quaternion.identity;
@@ -33,7 +34,7 @@ namespace Gallop.Live
             CachedFaceDirection=Quaternion.Euler(info.OriginalDirectionalLightDir)*Vector3.forward;
         }
         public void SetGlobal(Quaternion rotation) { UseGlobalDirection=true;GlobalRotation=rotation; }
-        public void Bind(IList<Renderer> renderers)
+        public void Bind(IList<Renderer> renderers, bool instantiateMaterials = true)
         {
             Bindings.Clear();if(renderers==null)return;
             bool hasHair=false;
@@ -41,7 +42,7 @@ namespace Gallop.Live
             foreach(var renderer in renderers)
             {
                 if(renderer==null)continue;
-                foreach(var material in renderer.materials)
+                foreach(var material in instantiateMaterials ? renderer.materials : renderer.sharedMaterials)
                 {
                     if(material==null)continue;
                     material.name=material.name.Replace(" (Instance)","");
@@ -115,6 +116,8 @@ namespace Gallop.Live
             Vector3 faceDirection=faceMode==2?headRotation*CachedFaceDirection:CachedFaceDirection;
             if(faceMode<1&&UseGlobalDirection)faceDirection=globalDirection;
             bool writeFaceDirection=faceMode==1||faceMode==2||(faceMode<1&&UseGlobalDirection);
+            bool faceHair=HairFollowsFaceLight&&faceMode>0;
+            Vector3 hairDirection=faceHair?faceDirection:globalDirection;
             Vector3 hairCenter=Center(position,up,forward,finalOffsets.x,finalOffsets.y);
             Vector3 faceCenter=TubeCenter(position,forward,finalOffsets.z);
             foreach(var binding in Bindings)
@@ -125,21 +128,21 @@ namespace Gallop.Live
                     case Destination.Body:
                         material.SetInt(Id(138),useHair);if(UseGlobalDirection)material.SetVector(Id(139),globalDirection);continue;
                     case Destination.Eye:
-                        WriteEye(material,Facial.EyeToonStep,Facial.EyeToonFeather,Facial.EyeSaturation);continue;
+                        WriteEye(material,Facial.EyeToonStep,Facial.EyeToonFeather,Facial.EyeSaturation);
+                        material.SetFloat(Id(146),Facial.CylinderBlend);material.SetInt(Id(138),useFace);break;
                     case Destination.FaceSkin:WriteFaceScalars(material,Facial,useFace,true);break;
-                    case Destination.Hair:WriteFaceScalars(material,Facial,useHair,false);break;
+                    case Destination.Hair:WriteFaceScalars(material,Facial,faceHair?useFace:useHair,false);break;
                     case Destination.Mayu:material.SetFloat(Id(146),Facial.CylinderBlend);material.SetInt(Id(138),useFace);break;
                     case Destination.HairBillboard:
-                        material.SetInt(Id(138),useFace);material.SetVector(Id(139),globalDirection);continue;
+                        material.SetInt(Id(138),useFace);material.SetVector(Id(139),hairDirection);continue;
                     default:continue;
                 }
                 bool hair=binding.destination==Destination.Hair;
-                // Hair writes globalDirection at the end of this same iteration.
+                // Hair writes its final direction at the end of this iteration.
                 // Keep both publication phases; only omit this overwritten value.
                 if(writeFaceDirection&&(!hair||!LiveModelLateOptimization.MaterialLocal))material.SetVector(Id(139),faceDirection);
                 material.SetVector(Id(140),hair?hairCenter:faceCenter);material.SetVector(Id(141),up);material.SetVector(Id(142),forward);
-                // Original virtual UpdateHairLightDirection runs last.
-                if(hair)material.SetVector(Id(139),globalDirection);
+                if(hair)material.SetVector(Id(139),hairDirection);
             }
         }
     }

@@ -5,10 +5,8 @@ using UnityEngine;
 namespace Gallop
 {
     /// <summary>
-    /// 从 Resources/Localize/zh-CN-names.json 读角色名 / Mob 名（table 6 / 59）。
-    ///
-    /// Localize.CN 里手写的常量只覆盖一百多个 ID，其余以前直接回落到数据库原文（日文），
-    /// 所以 9007~9052、1146、2001 这些角色一直显示日文原名。这里按表补齐。
+    /// 从 Resources/Localize/zh-CN-names.json 读角色名、Mob 名、支援卡名、剧情道具名和情人节贺卡（表 6 / 59 / 75 / 180 / 271–273）。
+    /// 用于补齐 Localize.CN 未收录的 ID。
     /// </summary>
     public static class LocalizeTables
     {
@@ -16,6 +14,9 @@ namespace Gallop
 
         private static Dictionary<int, string> _chara;
         private static Dictionary<int, string> _mob;
+        private static Dictionary<int, string> _supportCards;
+        private static Dictionary<int, string> _storyItems, _races, _saddles;
+        private static Dictionary<int, string> _valentineMale, _valentineFemale, _valentinePresents;
         private static bool _loaded;
         private static readonly HashSet<int> _missing = new HashSet<int>();
 
@@ -29,6 +30,35 @@ namespace Gallop
 
             LogMissing(id);
             return null;
+        }
+
+        public static string GetSupportCardName(int id)
+        {
+            Ensure();
+            return _supportCards != null && _supportCards.TryGetValue(id, out string value) ? value : null;
+        }
+
+        internal static string GetRaceTitle(int id, bool saddle = false)
+        {
+            Ensure();
+            var table = saddle ? _saddles : _races;
+            return table != null && table.TryGetValue(id, out var title) ? title : null;
+        }
+
+        internal static string GetStoryItemName(int id)
+        {
+            Ensure();
+            return _storyItems != null && _storyItems.TryGetValue(id, out string value) ? value : null;
+        }
+
+        internal static (string Message, string Present) GetValentineText(int cardId, bool female)
+        {
+            Ensure();
+            string Read(Dictionary<int, string> table) =>
+                table != null && table.TryGetValue(cardId, out var text) && !string.IsNullOrWhiteSpace(text)
+                    ? text.Replace("\\n", "\n") : null;
+
+            return (Read(female ? _valentineFemale : _valentineMale), Read(_valentinePresents));
         }
 
         public static string GetMobName(int id)
@@ -73,6 +103,13 @@ namespace Gallop
 
                 _chara = ToMap(root, "6");
                 _mob = ToMap(root, "59");
+                _supportCards = ToMap(root, "75");
+                _races = ToMap(root, "28");
+                _saddles = ToMap(root, "111");
+                _storyItems = ToMap(root, "180");
+                _valentineMale = ToMap(root, "271");
+                _valentineFemale = ToMap(root, "272");
+                _valentinePresents = ToMap(root, "273");
 
                 Debug.Log($"[LocalizeTables] chara={_chara.Count} mob={_mob.Count}");
             }

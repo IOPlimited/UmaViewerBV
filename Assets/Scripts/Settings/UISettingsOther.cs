@@ -26,6 +26,8 @@ public class UISettingsOther : MonoBehaviour
     private GameObject _runtimeFrameRateRow;
     private GameObject _runtimeCdnRow;
     private InputField _customFrameRateInput;
+    private InputField _trainerName;
+    private TMP_Dropdown _trainerGender;
     private IEnumerator _updateResVerCoroutine;
 
     public void ApplySettings()
@@ -33,6 +35,7 @@ public class UISettingsOther : MonoBehaviour
         EnsureLanguageOptions();
         EnsureFrameRateDropdown();
         EnsureCdnDropdown();
+        EnsureTrainerSettings();
         RefreshCdnDropdown();
         UmaViewerDownload.ApplyCdnMode();
 
@@ -43,6 +46,50 @@ public class UISettingsOther : MonoBehaviour
         if (_customFrameRateInput != null) _customFrameRateInput.SetTextWithoutNotify(Config.Instance.TargetFrameRate.ToString());
         UmaViewerMain.ApplyFrameRateLimit();
         UpdateDBButton.interactable = (Config.Instance.WorkMode == WorkMode.Standalone);
+    }
+
+    private void EnsureTrainerSettings()
+    {
+        if (LanguageDropdown == null) return;
+        var config = Config.Instance;
+        if (_trainerName == null)
+        {
+            var template = (RectTransform)LanguageDropdown.transform.parent;
+            var parent = (RectTransform)template.parent;
+            var font = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
+            _trainerName = UISettingsGraphics.AddInput(parent, "Trainer Name", config.TrainerName,
+                InputField.ContentType.Standard, raw =>
+                {
+                    string name = Config.NormalizeTrainerName(raw);
+                    if (name != config.TrainerName)
+                    {
+                        config.TrainerName = name;
+                        config.UpdateConfig(false);
+                    }
+                    return name;
+                }, font);
+            _trainerName.textComponent.supportRichText = false;
+            _trainerName.transform.parent.SetSiblingIndex(template.GetSiblingIndex() + 1);
+            var row = Instantiate(template.gameObject, parent);
+            row.name = "TrainerGender";
+            row.transform.SetSiblingIndex(template.GetSiblingIndex() + 2);
+            row.transform.GetChild(0).GetComponentInChildren<TextMeshProUGUI>(true).text = "Trainer Gender";
+            _trainerGender = row.GetComponentInChildren<TMP_Dropdown>(true);
+            _trainerGender.onValueChanged = new TMP_Dropdown.DropdownEvent();
+            _trainerGender.ClearOptions();
+            _trainerGender.AddOptions(new List<string> { "Male", "Female" });
+            _trainerGender.onValueChanged.AddListener(index =>
+            {
+                var gender = index == 1 ? TrainerSex.Female : TrainerSex.Male;
+                if (gender == config.TrainerGender) return;
+                config.TrainerGender = gender;
+                config.UpdateConfig(false);
+            });
+            parent.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, parent.rect.height + template.rect.height + 30);
+            LayoutRebuilder.MarkLayoutForRebuild(parent);
+        }
+        _trainerName.SetTextWithoutNotify(config.TrainerName);
+        _trainerGender.SetValueWithoutNotify((int)config.TrainerGender);
     }
 
     private void EnsureLanguageOptions()
@@ -312,7 +359,6 @@ public class UISettingsOther : MonoBehaviour
         }
 
 #elif UNITY_STANDALONE
-        // Standalone 运行时仍走 SFB（如果以后要打包到 mac App，这里建议再换成更现代的方案）
         var path = StandaloneFileBrowser.OpenFolderPanel("Select Folder", Config.Instance.MainPath, false);
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]) && path[0] != Config.Instance.MainPath)
         {

@@ -40,6 +40,19 @@ namespace Gallop.Live
                 RecalculateRange();
             }
 
+            public void SetRangeFactor(float value)
+            {
+                RangeFactor = value;
+                RecalculateRange();
+            }
+
+            public void ResetOffset()
+            {
+                Offset = Vector2.zero;
+                HighlightOffset = Vector2.zero;
+                Transform.position = Locator.position;
+            }
+
             public float DelayRate = .85f, Duration, Elapsed;
             public bool DurationEnabled;
             public bool UseEyeLineEasing;
@@ -332,6 +345,33 @@ namespace Gallop.Live
             Right.SetScale(scale);
         }
 
+        public void SetRate(int index, float horizontal, float vertical)
+        {
+            var eye = index == 0 ? Left : index == 1 ? Right : null;
+            if (eye == null) return;
+            eye.HorizontalRate = Mathf.Clamp(horizontal, -1f, 1f);
+            eye.VerticalRate = Mathf.Clamp(vertical, -1f, 1f);
+        }
+
+        public void SetEyeRange(float factor)
+        {
+            // Original SetEyeRange ignores factors below 0.1; it does not
+            // clamp them and does not modify the separate character scale.
+            if (!(factor >= .1f)) return;
+            Left.SetRangeFactor(factor); Right.SetRangeFactor(factor);
+        }
+
+        public void ResetOffsetImmediately()
+        {
+            Left.ResetOffset(); Right.ResetOffset();
+            ApplyMaterialOffsets();
+        }
+
+        public void ApplyAfterDrivenKey(float deltaTime)
+        {
+            if (IsValid && Enabled) ApplyEyes(deltaTime);
+        }
+
         // Read the authored binding without creating a target object or changing the actor.
         public static bool TryCreateEyes(UmaContainerCharacter character, out Eye leftEye, out Eye rightEye)
         {
@@ -489,6 +529,19 @@ namespace Gallop.Live
             ApplyEyes(deltaTime);
         }
 
+        internal void ApplyStoryTarget(Vector3 position, bool isDefault, float vertical, float horizontal, float deltaTime, bool immediate)
+        {
+            Left.TargetObject = Right.TargetObject = null;
+            Left.TargetPosition = Right.TargetPosition = position;
+            Left.VerticalRate = Right.VerticalRate = vertical;
+            Left.HorizontalRate = Right.HorizontalRate = horizontal;
+            SetDefault(isDefault);
+            DeltaTimeFactor = 2f;
+            if (immediate)
+                SetDurationZero();
+            ApplyEyes(deltaTime);
+        }
+
         void ApplyEyes(float deltaTime)
         {
             // Original controller uses seconds for an active duration, otherwise
@@ -509,6 +562,11 @@ namespace Gallop.Live
             }
 
             _target = Left.TargetObject != null ? Left.TargetObject.transform.position : Left.TargetPosition;
+            ApplyMaterialOffsets();
+        }
+
+        void ApplyMaterialOffsets()
+        {
             if (eyeMaterials != null)
             {
                 var offset = new Vector4(Left.HighlightOffset.x, Left.HighlightOffset.y, Right.HighlightOffset.x, Right.HighlightOffset.y);

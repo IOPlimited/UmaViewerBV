@@ -23,9 +23,8 @@ namespace Gallop
 
         void ApplyLiveEarWeights()
         {
-            // Ordinary SetEar writes identical weights to each of the three
-            // bones. The complete banks remain available for native I/O audit;
-            // random/animation locator weights require their separate owner.
+            // SetEar writes the same weight to all three bones. Random and animation
+            // locator weights are applied separately.
             for (int i = 0; i < leftEarMorph.Count; i++)
                 leftEarMorph[i].weight = LiveEarState.Weights.ActiveTypes.Contains(i + 1) ? LiveEarState.Weights.Weights[(i + 1) * 6 + 3] : 0f;
             for (int i = 0; i < rightEarMorph.Count; i++)
@@ -122,9 +121,26 @@ namespace Gallop
             if (current is LiveTimelineKeyLipSyncData)
                 submission.Duration = 0f;
             LiveFacialInterpolation.UpdateDuration(speed, time, ref submission.Duration);
+            return SubmitFacialGroupWeights(group, first, second, submission.Duration, interpolate, liveTime);
+        }
+
+        // Direct parts and timeline parts share the native ordered-array cache,
+        // transition banks and loaded TRS consumer. Hosts own their clocks.
+        public bool SubmitFacialGroupParts(LiveFacialPartGroup group, FaceParts[] first, FaceParts[] second,
+            float duration, DrivenKeyComponent.InterpolateType interpolate, float time)
+            => SubmitFacialGroupWeights(group, new LiveFacialParts(first), new LiveFacialParts(second), duration, interpolate, time);
+
+        bool SubmitFacialGroupWeights(LiveFacialPartGroup group, LiveFacialParts first, LiveFacialParts second,
+            float duration, DrivenKeyComponent.InterpolateType interpolate, float liveTime)
+        {
+            if (!liveGroupSubmissions.TryGetValue(group, out var submission) || liveTime < submission.LastTime)
+            {
+                submission = new LiveGroupSubmission();
+                liveGroupSubmissions[group] = submission;
+            }
             if (group == LiveFacialPartGroup.Mouth)
             {
-                SubmitSharedLiveMouth(CopyLiveParts(first), submission.Duration, interpolate, false);
+                SubmitSharedLiveMouth(CopyLiveParts(first), duration, interpolate, false);
                 submission.LastTime = liveTime;
                 return true;
             }
@@ -132,13 +148,13 @@ namespace Gallop
             // Original SetEye/SetEyebrow compares both ordered arrays. A change
             // on either side resubmits both, including an unchanged side which
             // must snapshot its current in-flight weight and restart its clock.
-            bool sameDuration = group == LiveFacialPartGroup.Eye ? Gallop.Math.IsFloatEqualLight(submission.Duration, submission.SubmittedDuration) : submission.Duration == submission.SubmittedDuration;
+            bool sameDuration = group == LiveFacialPartGroup.Eye ? Gallop.Math.IsFloatEqualLight(duration, submission.SubmittedDuration) : duration == submission.SubmittedDuration;
             bool submit = !SameLiveParts(submission.First, first) || !SameLiveParts(submission.Second, second) || !sameDuration || submission.Interpolate != interpolate;
             if (submit)
             {
                 submission.First = CopyLiveParts(first);
                 submission.Second = CopyLiveParts(second);
-                submission.SubmittedDuration = submission.Duration;
+                submission.SubmittedDuration = duration;
                 submission.Interpolate = interpolate;
                 if (group == LiveFacialPartGroup.Eye && Container.LiveEyeBlink != null)
                 {
@@ -149,14 +165,47 @@ namespace Gallop
 
             submission.LastTime = liveTime;
             if (group == LiveFacialPartGroup.Mouth)
-                ApplyLiveFacialPartWeights(MouthMorphs, first, current, liveTime, submit, submission.Duration, interpolate);
+                ApplyLiveFacialPartWeights(MouthMorphs, first, liveTime, submit, duration, interpolate);
             else
             {
-                ApplyLiveFacialPartWeights(group == LiveFacialPartGroup.Eye ? leftEyeMorph : leftEyebrowMorph, first, current, liveTime, submit, submission.Duration, interpolate);
-                ApplyLiveFacialPartWeights(group == LiveFacialPartGroup.Eye ? rightEyeMorph : rightEyebrowMorph, second, current, liveTime, submit, submission.Duration, interpolate);
+                ApplyLiveFacialPartWeights(group == LiveFacialPartGroup.Eye ? leftEyeMorph : leftEyebrowMorph, first, liveTime, submit, duration, interpolate);
+                ApplyLiveFacialPartWeights(group == LiveFacialPartGroup.Eye ? rightEyeMorph : rightEyebrowMorph, second, liveTime, submit, duration, interpolate);
             }
 
             return true;
+        }
+
+        // Explicit hosts tick only their owned group, sharing DrivenKey banks
+        // without also ticking Live blink, random ears or system text.
+        public void AdvanceFacialEyes(float delta) => AdvanceFacialPair(LiveFacialPartGroup.Eye, delta);
+        public void AdvanceFacialEyebrows(float delta) => AdvanceFacialPair(LiveFacialPartGroup.Eyebrow, delta);
+
+        void AdvanceFacialPair(LiveFacialPartGroup group, float delta)
+        {
+            void AdvancePart(List<FacialMorph> morphs)
+            {
+                if (!livePartStates.TryGetValue(morphs, out var state)) return;
+                state.Weights.Advance(delta);
+                for (int i = 0; i < morphs.Count; ++i) morphs[i].weight = state.Weights.Current[i];
+            }
+            AdvancePart(group == LiveFacialPartGroup.Eye ? leftEyeMorph : leftEyebrowMorph);
+            AdvancePart(group == LiveFacialPartGroup.Eye ? rightEyeMorph : rightEyebrowMorph);
+            if (group == LiveFacialPartGroup.Eye) ChangeMorphEye(); else ChangeMorphEyebrow();
+        }
+
+        public void ResetFacialEyes() => ResetFacialPair(LiveFacialPartGroup.Eye);
+        public void ResetFacialEyebrows() => ResetFacialPair(LiveFacialPartGroup.Eyebrow);
+
+        void ResetFacialPair(LiveFacialPartGroup group)
+        {
+            liveGroupSubmissions.Remove(group);
+            var first = group == LiveFacialPartGroup.Eye ? leftEyeMorph : leftEyebrowMorph;
+            var second = group == LiveFacialPartGroup.Eye ? rightEyeMorph : rightEyebrowMorph;
+            foreach (var morphs in new[] { first, second })
+            {
+                livePartStates.Remove(morphs);
+                foreach (var morph in morphs) morph.weight = 0f;
+            }
         }
 
 #if UNITY_EDITOR
@@ -175,7 +224,7 @@ namespace Gallop
         // LiveFaceController selects explicit parts (eye 0x40000, other 0x20000), or
         // converts facialId through the executed native static table. A NOP
         // key must not clear a pose owned by the face key/LipSync.
-        void ApplyLiveFacialPartWeights(List<FacialMorph> targets, LiveFacialParts cur, LiveTimelineKey current, float liveTime, bool submit, float duration, DrivenKeyComponent.InterpolateType interpolate)
+        void ApplyLiveFacialPartWeights(List<FacialMorph> targets, LiveFacialParts cur, float liveTime, bool submit, float duration, DrivenKeyComponent.InterpolateType interpolate)
         {
             if (!livePartStates.TryGetValue(targets, out var state) || liveTime < state.LastTime)
             {
@@ -183,7 +232,7 @@ namespace Gallop
                 {
                     Weights = new LiveFacialWeightTransition(targets.Count),
                     Target = new float[targets.Count],
-                    LastTime = (float)current.FrameSecond
+                    LastTime = liveTime
                 };
                 livePartStates[targets] = state;
             }
@@ -292,25 +341,47 @@ namespace Gallop
                 LiveEarState.Advance(elapsedTime);
                 ApplyLiveEarWeights();
                 ObserveSystemTextPose("ear");
-                if (Container.LiveFacePartsScale != null)
-                {
-                    liveGroupSubmissions.TryGetValue(LiveFacialPartGroup.Eye, out var eyeSubmission);
-                    bool BaseEye(FaceParts[] parts)
-                    {
-                        if (parts != null)
-                            foreach (var part in parts)
-                                if (part._faceParts != 0)
-                                    return false;
-                        return true;
-                    }
-
-                    Container.LiveFacePartsScale.AfterApplyDrivenKey(BaseEye(eyeSubmission?.First), BaseEye(eyeSubmission?.Second));
-                }
+                ApplyFacialPartsScale();
 
 #if UNITY_EDITOR
                 if (Container.LiveSystemTextFace?.Active == true)
                     ;
 #endif
+            }
+        }
+
+        public void ApplyFacialPartsScale()
+        {
+            if (Container.LiveFacePartsScale == null) return;
+            liveGroupSubmissions.TryGetValue(LiveFacialPartGroup.Eye, out var eyeSubmission);
+            bool BaseEye(FaceParts[] parts)
+            {
+                if (parts != null)
+                    foreach (var part in parts)
+                        if (part._faceParts != 0) return false;
+                return true;
+            }
+            Container.LiveFacePartsScale.AfterApplyDrivenKey(BaseEye(eyeSubmission?.First), BaseEye(eyeSubmission?.Second));
+        }
+
+        public void AdvanceStoryBlink(float elapsedTime)
+        {
+            var blink = Container.LiveEyeBlink;
+            blink.BeforeApplyDrivenKey(elapsedTime);
+            bool changed = AdvanceEye(leftEyeMorph) | AdvanceEye(rightEyeMorph);
+            if (changed)
+                ChangeMorphEye();
+
+            bool AdvanceEye(List<FacialMorph> targets)
+            {
+                if (!livePartStates.TryGetValue(targets, out var state))
+                    return false;
+                state.Weights.Advance(elapsedTime);
+                for (int index = 0; index < targets.Count; index++)
+                    targets[index].weight = state.Weights.Current[index];
+                if (!blink.IsBlinking && state.Weights.Elapsed >= state.Weights.Duration)
+                    livePartStates.Remove(targets);
+                return true;
             }
         }
 

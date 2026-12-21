@@ -59,7 +59,7 @@ public partial class UmaViewerUI
         panel.sizeDelta = live.sizeDelta;
         panel.anchoredPosition = live.anchoredPosition;
         SetGachaSetLabel(panel.Find("Title_BG"), UiLocalization.T("Gacha Set"));
-        var openingLabel = GachaSetText("Opening", panel, 22);
+        var openingLabel = GachaSetText(UiLocalization.T("Opening"), panel, 22);
         PlaceGachaSetItem(openingLabel.rectTransform, 15, 60, 84, 40);
         gachaSetOpening = CreateGachaSetChoice(panel, new[] { "9001", "9002", UiLocalization.T("No opening or gates") });
         PlaceGachaSetItem((RectTransform)gachaSetOpening.transform, 100, 60, 180, 40);
@@ -69,7 +69,7 @@ public partial class UmaViewerUI
         gachaSetOpeningSlot.IndexText.text = "";
         var nativeCell = LiveSelectList.content.GetComponent<GridLayoutGroup>().cellSize;
         PlaceGachaSetItem((RectTransform)actor.transform, 306, 48, nativeCell.x, nativeCell.y);
-        gachaSetOpeningName = GachaSetText("Opening actor", panel, 18);
+        gachaSetOpeningName = GachaSetText(UiLocalization.T("Opening actor"), panel, 18);
         gachaSetOpeningName.alignment = TextAnchor.MiddleLeft;
         PlaceGachaSetItem(gachaSetOpeningName.rectTransform, 440, 48, 150, 68);
         gachaSetOpening.onValueChanged.AddListener(_ =>
@@ -77,19 +77,8 @@ public partial class UmaViewerUI
             if (gachaSetSelectedSlot == OpeningSlot) CloseGachaSetPicker();
             RefreshGachaSetSlots();
         });
-        var template = LiveSelectPannel.transform.Find("StageToggle").GetComponent<Toggle>();
-        gachaSetOverdrive = Instantiate(template, panel);
-        gachaSetOverdrive.name = "Overdrive";
-        gachaSetOverdrive.group = null;
-        gachaSetOverdrive.onValueChanged = new Toggle.ToggleEvent();
-        gachaSetOverdrive.SetIsOnWithoutNotify(false);
+        gachaSetOverdrive = CreateOverdriveToggle(panel);
         PlaceGachaSetItem((RectTransform)gachaSetOverdrive.transform, 605, 62, 150, 35);
-        var label = gachaSetOverdrive.transform.Find("Label").GetComponent<Text>();
-        label.text = UiLocalization.T("Overdrive");
-        label.font = GachaSetFont;
-        label.color = Color.black;
-        label.fontSize = 21;
-        gachaSetOverdrive.gameObject.SetActive(true);
         gachaSetOverdrive.onValueChanged.AddListener(enabled =>
         {
             if (!enabled)
@@ -121,6 +110,23 @@ public partial class UmaViewerUI
         PlaceGachaSetItem((RectTransform)play.transform, 20, 635, 200, 50);
     }
 
+    private Toggle CreateOverdriveToggle(Transform panel)
+    {
+        var template = LiveSelectPannel.transform.Find("StageToggle").GetComponent<Toggle>();
+        var toggle = Instantiate(template, panel);
+        toggle.name = "Overdrive";
+        toggle.group = null;
+        toggle.onValueChanged = new Toggle.ToggleEvent();
+        toggle.SetIsOnWithoutNotify(false);
+        var label = toggle.transform.Find("Label").GetComponent<Text>();
+        label.text = Main?.IsInitialized == true ? UiLocalization.T("Overdrive") : "Overdrive";
+        label.font = GachaSetFont;
+        label.color = Color.black;
+        label.fontSize = 21;
+        toggle.gameObject.SetActive(true);
+        return toggle;
+    }
+
     private void RandomizeGachaSet()
     {
         gachaSetRandom ??= new GachaSetRandom(Main, gachaSetCards);
@@ -138,7 +144,7 @@ public partial class UmaViewerUI
     private void CreateGachaSetGrid(RectTransform panel, bool cutIn, float top)
     {
         string title = cutIn ? "CutIn" : "Characters";
-        var label = GachaSetText(title, panel, 22);
+        var label = GachaSetText(UiLocalization.T(title), panel, 22);
         label.alignment = TextAnchor.MiddleLeft;
         PlaceGachaSetItem(label.rectTransform, 34, top, 730, 30);
         if (!cutIn) gachaSetCount = label;
@@ -169,7 +175,7 @@ public partial class UmaViewerUI
             PlaceGachaSetItem((RectTransform)button.transform, 0, 0, size.x, size.y);
             (cutIn ? gachaSetCutInButtons : gachaSetCharacterButtons)[index] = button;
             (cutIn ? gachaSetCutInSlots : gachaSetCharacterSlots)[index] = button.GetComponent<LiveCharacterSelect>();
-            var name = GachaSetText("Empty", cell, 17);
+            var name = GachaSetText(UiLocalization.T("Empty"), cell, 17);
             PlaceGachaSetItem(name.rectTransform, -6, size.y, size.x + 12, cutIn ? 34 : 22);
             (cutIn ? gachaSetCutInNames : gachaSetCharacterNames)[index] = name;
             if (cutIn) continue;
@@ -195,7 +201,7 @@ public partial class UmaViewerUI
 
     private Text GachaSetText(string value, Transform parent, int size)
     {
-        var text = LiveRenderUI.Text(UiLocalization.T(value), parent, Vector2.zero, Vector2.zero, size);
+        var text = LiveRenderUI.Text(value, parent, Vector2.zero, Vector2.zero, size);
         text.font = GachaSetFont;
         text.resizeTextForBestFit = true;
         text.resizeTextMinSize = 12;
@@ -332,17 +338,13 @@ public partial class UmaViewerUI
         {
             var panel = CreateGachaSetWindow("Gacha selection", gachaSetPanel.transform, CloseGachaSetPicker);
             gachaSetPicker = panel.gameObject;
-            float leftWidth = ((RectTransform)CharactersList.transform).rect.width;
-            float rightWidth = ((RectTransform)CostumeList.transform).rect.width;
-            float width = leftWidth + rightWidth;
-            panel.sizeDelta = new Vector2(width, ((RectTransform)gachaSetPanel.transform).rect.height);
+            (gachaSetCharacters, gachaSetCostumes) = CreateGachaSetColumns(panel, ((RectTransform)gachaSetPanel.transform).rect.height);
+            float width = panel.rect.width;
             panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0, 1);
             var root = (RectTransform)gachaSetPanel.transform;
             var canvas = (RectTransform)root.parent;
             float leftSpace = canvas.InverseTransformPoint(root.TransformPoint(root.rect.min)).x - canvas.rect.xMin;
             panel.anchoredPosition = new Vector2(leftSpace >= width + 8 ? -width - 8 : 0, 0);
-            gachaSetCharacters = CloneGachaSetList(CharactersList, panel, 0, leftWidth);
-            gachaSetCostumes = CloneGachaSetList(CostumeList, panel, leftWidth, rightWidth);
             gachaSetRemove = CreateCompactButton("", panel, new Vector2(0, -panel.rect.height / 2 + 24),
                 new Vector2(200, 36), 18, () =>
                 {
@@ -368,8 +370,6 @@ public partial class UmaViewerUI
             gachaSetCharacterSlots[slot].IndexText.color = slot == index && !cutIn ? Color.green : Color.black;
             gachaSetCutInSlots[slot].IndexText.color = slot == index && cutIn ? Color.green : Color.black;
         }
-        ClearGachaSetList(gachaSetCharacters);
-        ClearGachaSetList(gachaSetCostumes);
         gachaSetRandom ??= new GachaSetRandom(Main, gachaSetCards);
         var characters = Main.Characters.Where(character => !character.IsMob && (cutIn || gachaSetRandom.Outfits(character.Id).Count > 0) && (opening || gachaSetOverdrive.isOn ||
             gachaSetCards.Any(row => Convert.ToInt32(row["chara_id"]) == character.Id)));
@@ -377,30 +377,77 @@ public partial class UmaViewerUI
             characters = characters.Where(character => gachaSetCards.Any(row => Convert.ToInt32(row["chara_id"]) == character.Id &&
                 Convert.ToInt32(row["default_rarity"]) == 3 &&
                 GachaCutInLoader.HasUniqueCut(Convert.ToInt32(row["id"]))));
+        ListGachaSetCharacters(gachaSetCharacters, gachaSetCostumes, characters, character =>
+        {
+            var outfits = gachaSetRandom.Outfits(character.Id);
+            if (!cutIn)
+            {
+                SetGachaSetCharacter(PreferredGachaSetOutfit(character.Id, outfits, opening));
+                gachaSetRemove.interactable = true;
+            }
+            // CutIns use the animation card independently of the actor's wardrobe.
+            var choices = cutIn
+                ? gachaSetCards.Where(row => Convert.ToInt32(row["chara_id"]) == character.Id &&
+                    Convert.ToInt32(row["default_rarity"]) == 3 && GachaCutInLoader.HasUniqueCut(Convert.ToInt32(row["id"])))
+                    .Select(row => (Dress: Convert.ToInt32(row["race_dress_id"]), Card: Convert.ToInt32(row["id"]), Actor: (LiveCharacterLoadData)null))
+                : outfits.Select(actor => (Dress: actor.MasterDressId, Card: 0, Actor: actor));
+            ListGachaSetCostumes(gachaSetCostumes, choices, (actor, card) =>
+            {
+                if (cutIn)
+                {
+                    gachaSetSlots[index] ??= new GachaCutInLoader.Selection();
+                    gachaSetSlots[index].CutInCard = card;
+                }
+                else SetGachaSetCharacter(actor);
+                RefreshGachaSetSlots();
+                CloseGachaSetPicker();
+            });
+        });
+    }
+
+    private (ScrollRect, ScrollRect) CreateGachaSetColumns(RectTransform panel, float height)
+    {
+        float left = ((RectTransform)CharactersList.transform).rect.width;
+        float right = ((RectTransform)CostumeList.transform).rect.width;
+        panel.sizeDelta = new Vector2(left + right, height);
+        return (CloneGachaSetList(CharactersList, panel, 0, left), CloneGachaSetList(CostumeList, panel, left, right));
+    }
+
+    private LiveCharacterLoadData PreferredGachaSetOutfit(int id, IReadOnlyList<LiveCharacterLoadData> outfits, bool opening = false)
+    {
+        var first = gachaSetCards.FirstOrDefault(row => Convert.ToInt32(row["chara_id"]) == id);
+        var preferred = opening ? outfits.FirstOrDefault(a => a.CostumeId == "00") :
+            first == null ? null : outfits.FirstOrDefault(a => a.MasterDressId == Convert.ToInt32(first["race_dress_id"]));
+        return preferred ?? outfits[0];
+    }
+
+    private DataRow GachaSetActorCard(LiveCharacterLoadData actor)
+    {
+        var cards = gachaSetCards.Where(row => Convert.ToInt32(row["chara_id"]) == actor.CharaEntry.Id);
+        return cards.FirstOrDefault(row => Convert.ToInt32(row["race_dress_id"]) == actor.MasterDressId) ?? cards.FirstOrDefault();
+    }
+
+    private void ListGachaSetCharacters(ScrollRect list, ScrollRect costumes, IEnumerable<CharaEntry> characters,
+        Action<CharaEntry> select, int current = 0)
+    {
+        ClearGachaSetList(list);
+        ClearGachaSetList(costumes);
         foreach (var character in characters.OrderBy(character => character.Id))
         {
-            var item = Instantiate(UmaContainerPrefab, gachaSetCharacters.content).GetComponent<UmaUIContainer>();
+            var item = Instantiate(UmaContainerPrefab, list.content).GetComponent<UmaUIContainer>();
             item.UseLocalizedText();
             item.Name = character.Id + " " + character.GetName();
             item.Image.sprite = character.Icon ?? CharaIconDefault;
             item.Image.enabled = true;
             UIPressScaleFeedback.AddTo(item.gameObject);
+            if (character.Id == current) HighlightChildImage(list.content, item);
             item.Button.onClick.AddListener(() =>
             {
-                HighlightChildImage(gachaSetCharacters.content, item);
-                if (!gachaSetPickingCutIn)
-                {
-                    var outfits = gachaSetRandom.Outfits(character.Id);
-                    var firstCard = gachaSetCards.FirstOrDefault(row => Convert.ToInt32(row["chara_id"]) == character.Id);
-                    var preferred = opening ? outfits.FirstOrDefault(a => a.CostumeId == "00") :
-                        firstCard == null ? null : outfits.FirstOrDefault(a => a.MasterDressId == Convert.ToInt32(firstCard["race_dress_id"]));
-                    SetGachaSetCharacter(preferred ?? outfits[0]);
-                    gachaSetRemove.interactable = true;
-                }
-                ListGachaSetCostumes(character);
+                HighlightChildImage(list.content, item);
+                select(character);
             });
         }
-        gachaSetCharacters.verticalNormalizedPosition = 1f;
+        list.verticalNormalizedPosition = 1f;
     }
 
     private void CloseGachaSetPicker()
@@ -431,21 +478,14 @@ public partial class UmaViewerUI
         }
     }
 
-    private void ListGachaSetCostumes(CharaEntry character)
+    private void ListGachaSetCostumes(ScrollRect list,
+        IEnumerable<(int Dress, int Card, LiveCharacterLoadData Actor)> choices, Action<LiveCharacterLoadData, int> select)
     {
-        ClearGachaSetList(gachaSetCostumes);
-        var outfits = gachaSetRandom.Outfits(character.Id);
-        var characterCards = gachaSetCards.Where(row => Convert.ToInt32(row["chara_id"]) == character.Id);
-        // CutIns are selected by the animation card, independent of the actor's wardrobe.
-        var choices = gachaSetPickingCutIn
-            ? characterCards.Where(row => Convert.ToInt32(row["default_rarity"]) == 3 &&
-                GachaCutInLoader.HasUniqueCut(Convert.ToInt32(row["id"])))
-                .Select(row => (Dress: Convert.ToInt32(row["race_dress_id"]), Card: Convert.ToInt32(row["id"]), Actor: (LiveCharacterLoadData)null))
-            : outfits.Select(actor => (Dress: actor.MasterDressId, Card: 0, Actor: actor));
+        ClearGachaSetList(list);
         foreach (var choice in choices.OrderBy(c => c.Dress))
         {
             var costume = choice.Dress == 0 ? null : Main.Costumes.FirstOrDefault(c => c.MasterDressId == choice.Dress);
-            var item = Instantiate(UmaContainerCostumePrefab, gachaSetCostumes.content).GetComponent<UmaUIContainer>();
+            var item = Instantiate(UmaContainerCostumePrefab, list.content).GetComponent<UmaUIContainer>();
             item.UseLocalizedText();
             UIPressScaleFeedback.AddTo(item.gameObject);
             item.Name = choice.Dress == 0 ? UiLocalization.T("Default") : costume?.DressName ??
@@ -464,20 +504,9 @@ public partial class UmaViewerUI
             item.Text.resizeTextMaxSize = 20;
             item.Image.sprite = costume?.Icon ?? CostumeIconDefault;
             item.Image.enabled = true;
-            item.Button.onClick.AddListener(() =>
-            {
-                if (gachaSetPickingCutIn)
-                {
-                    gachaSetSlots[gachaSetSelectedSlot] ??= new GachaCutInLoader.Selection();
-                    gachaSetSlots[gachaSetSelectedSlot].CutInCard = choice.Card;
-                }
-                else
-                    SetGachaSetCharacter(choice.Actor);
-                RefreshGachaSetSlots();
-                CloseGachaSetPicker();
-            });
+            item.Button.onClick.AddListener(() => select(choice.Actor, choice.Card));
         }
-        gachaSetCostumes.verticalNormalizedPosition = 1f;
+        list.verticalNormalizedPosition = 1f;
     }
 
     private void SetGachaSetCharacter(LiveCharacterLoadData actor)
@@ -488,8 +517,7 @@ public partial class UmaViewerUI
             RefreshGachaSetSlots();
             return;
         }
-        var cards = gachaSetCards.Where(row => Convert.ToInt32(row["chara_id"]) == actor.CharaEntry.Id);
-        var selected = cards.FirstOrDefault(row => Convert.ToInt32(row["race_dress_id"]) == actor.MasterDressId) ?? cards.FirstOrDefault();
+        var selected = GachaSetActorCard(actor);
         var previous = gachaSetSlots[gachaSetSelectedSlot];
         var slot = new GachaCutInLoader.Selection
         {

@@ -15,6 +15,7 @@ namespace Gallop.RenderPipeline
         public BeginCameraRendering BeginCameraRenderingCallback { get; set; }
         public AfterBeginCameraRendering AfterBeginCameraRenderingCallback { get; set; }
         public EndCameraRendering EndCameraRenderingCallback { get; set; }
+        internal System.Action<CommandBuffer, CameraData> ResolveOpaqueStencil;
     }
 
     public static class CameraExtension

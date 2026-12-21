@@ -95,17 +95,22 @@ namespace Gallop.Live
             return new LiveEyeHighlightController(actor, eyes, materials);
         }
 
+        internal static string ClipPath(UmaContainerCharacter actor, int assetId)
+        {
+            string head = actor.LiveHeadResourceName;
+            if (string.IsNullOrEmpty(head)) throw new InvalidOperationException("Eye-highlight head resource identity absent");
+            int slash = head.LastIndexOf('/');
+            string model = head.Substring(slash + 1).Replace("pfb_", "");
+            return head.Substring(0, slash) + "/facial/anm_" + model + "_facial_eye" + assetId.ToString("D2");
+        }
+
         AnimationClip LoadClip(int assetId)
         {
             string key = "anm_eye" + assetId.ToString("D2");
             var holder = actor.Head == null ? null : actor.Head.GetComponent<AssetHolder>();
             var direct = holder == null ? null : holder.Get<AnimationClip>(key);
             if (direct != null) return direct;
-            string head = actor.LiveHeadResourceName;
-            if (string.IsNullOrEmpty(head)) throw new InvalidOperationException("Eye-highlight head resource identity absent");
-            int slash = head.LastIndexOf('/'); string directory = head.Substring(0, slash);
-            string model = head.Substring(slash + 1).Replace("pfb_", "");
-            string path = directory + "/facial/anm_" + model + "_facial_eye" + assetId.ToString("D2");
+            string path = ClipPath(actor, assetId);
             if (!UmaViewerMain.Instance.AbList.TryGetValue(path, out var entry))
                 throw new InvalidOperationException("Missing authored eye-highlight clip: " + path);
             var bundle = UmaAssetManager.LoadAssetBundle(entry, false, true);
@@ -129,11 +134,20 @@ namespace Gallop.Live
 
         public void ApplyMaterial()
         {
-            foreach (var material in materials)
-            {
-                material.SetVectorArray("_MainParam", MainParam); material.SetVectorArray("_HighParam1", HighParam1); material.SetVectorArray("_HighParam2", HighParam2);
-                material.SetFloat("_EyePupliScale", PupilScale);
-            }
+            foreach (var material in materials) ApplyToMaterial(material);
+        }
+
+        internal void ApplyToMaterial(Material material)
+        {
+            material.SetVectorArray("_MainParam", MainParam);
+            material.SetVectorArray("_HighParam1", HighParam1);
+            material.SetVectorArray("_HighParam2", HighParam2);
+            material.SetFloat("_EyePupliScale", PupilScale);
+        }
+
+        internal void PrepareClip(int assetId)
+        {
+            if (clips[assetId] == null) clips[assetId] = clipLoader(assetId);
         }
 
         public void Play(int state, bool immediate = false, float speed = 1f)
@@ -142,9 +156,9 @@ namespace Gallop.Live
             if (state == State) { Speed = speed; return; }
             if (state == 0) { Stop(); return; }
             int assetId = state == 1 ? 1 : 0;
-            if (clips[assetId] == null)
+            if (!playables[assetId].IsValid())
             {
-                clips[assetId] = clipLoader(assetId);
+                PrepareClip(assetId);
                 if (clips[assetId] == null) throw new InvalidOperationException("Eye-highlight clip loader returned null for " + assetId);
                 playables[assetId] = AnimationClipPlayable.Create(graph, clips[assetId]);
                 playables[assetId].SetApplyFootIK(false); playables[assetId].SetApplyPlayableIK(false); playables[assetId].SetSpeed(0);
@@ -229,14 +243,42 @@ namespace Gallop.Live
 
         public void AfterTimeline() => AfterTimeline(null);
 
-        private void AfterTimeline(float? pupilScale)
+        private void AfterTimeline(float? pupilScale, bool useLocator = true)
         {
             if (!prepared || disposed) return;
             foreach (var part in Parts) part.AfterApplyDrivenKey();
             PupilScale = pupilScale ?? actor.FaceDrivenKeyTarget?.LiveEyePupilScale ?? PupilScale;
             ApplyMaterial();
-            ApplyLocatorState();
+            if (useLocator) ApplyLocatorState();
             prepared = false;
+        }
+
+        // RaceModelController.OnInitEnd detaches the highlight locator.
+        // Eye parts own pupil scale separately from the facial effect keys.
+        internal void SampleWithoutLocator(float delta, bool reset = false, bool restoreHeld = false)
+        {
+            if (reset)
+            {
+                Stop();
+                Interpolating = false;
+                InterpolationTime = InterpolationDuration = 0f;
+                lastTime = float.NaN;
+            }
+            // A held twinkle is requested again by SetFaceFromContext on
+            // the next sample after completion. Skip whole plays on seek.
+            if (restoreHeld && State == 2 && Speed > 0f && clips[0].length > 0f)
+            {
+                float time = PlayTime + delta * Speed;
+                if (time >= clips[0].length)
+                {
+                    PlayTime = Mathf.Repeat(time, clips[0].length);
+                    delta = 0f;
+                    Interpolating = false;
+                    InterpolationTime = InterpolationDuration = 0f;
+                }
+            }
+            BeforeTimeline(0f, delta);
+            AfterTimeline(PupilScale, useLocator: false);
         }
 
         private void ApplyLocatorState()

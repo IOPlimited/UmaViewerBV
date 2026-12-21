@@ -9,6 +9,7 @@ namespace Gallop.CutIn.Cutt
     public sealed class CutInTimelineWorkSheet : ScriptableObject
     {
         public bool _enableAtRuntime;
+        public int _cuttIndex;
         public bool IsSubEmitterUse;
         public Track<EventKey> _eventKeys;
         public CharacterTrack[] _characterList;
@@ -16,6 +17,26 @@ namespace Gallop.CutIn.Cutt
         public CameraTargetTrack _cameraTargetCharaKeys;
         public Track<CameraParameters> _cameraParamKeys;
         public NamedTrack<SoundKey>[] _soundList;
+        public Background2DGroup[] BackGround2DList;
+
+        [Serializable]
+        public class Background2DGroup
+        {
+            public Background2DTrack DataList;
+        }
+
+        [Serializable]
+        public class Background2DTrack : Track<Background2DKey>
+        {
+            public GameObject Prefab;
+        }
+
+        [Serializable]
+        public class Background2DKey : SpatialKey
+        {
+            public bool IsVisible;
+        }
+
         public BackgroundGroup[] _bgList;
         public EffectGroup[] _effectList;
         public NamedTrack<PostEffectKey>[] _postEffectList;
@@ -28,6 +49,40 @@ namespace Gallop.CutIn.Cutt
         public MonitorTrack[] _monitorCameraList;
         public MiniCharacterTrack[] MiniCharacterDataList;
         public AudienceTrack[] AudienceList;
+        public AudienceModel[] AudienceModelList;
+
+        [Serializable]
+        public class AudienceModel
+        {
+            public AudienceModelKeys CharacterKeys;
+            public Track<CharacterMotion> CharacterMotionKeys;
+            public Track<AudiencePalette> CharacterColorKeys;
+        }
+
+        [Serializable]
+        public class AudienceModelKeys : Track<AudiencePose>
+        {
+            public int _faceKindId, _hairKindId, _bustType, _skinType, _dressId, _bodySize;
+
+            internal int Dress(int season) => _dressId is >= 15 and <= 22 && season is >= 1 and <= 5
+                ? ((_dressId - 1) & ~1) + (season == 2 ? 1 : 2) : _dressId;
+        }
+
+        [Serializable]
+        public class AudiencePose : SpatialKey
+        {
+            public bool IsVisible, IsEnableHeightScale;
+            public float HeightScale;
+        }
+
+        [Serializable]
+        public class AudiencePalette : Key
+        {
+            public Interpolation[] _params;
+            public int DressColorId, HairColorId;
+            public bool OverrideLightingParam;
+            public CharacterColor CharacterColorData;
+        }
         public NamedTrack<CyalumeKey>[] ChoreographyCyalumeList;
         public CrowdGroup[] CyalumeControlList, MobControlList;
         public SceneCardGroup[] SupportCardList;
@@ -130,7 +185,7 @@ namespace Gallop.CutIn.Cutt
             public Interpolation[] _params;
             public bool _isEnable, _isDisable;
             public VectorValue _angle;
-            public ColorValue _color;
+            public ColorValue _color, _probeColor;
         }
 
         [Serializable]
@@ -224,6 +279,8 @@ namespace Gallop.CutIn.Cutt
         public class PropKey : SpatialKey
         {
             public Interpolation[] _params;
+            public bool IsUseExternalTexture;
+            public int ExternalTextureIndex;
             public bool IsVisible, IsPlay, IsStop, IsAttach, IsDetach;
             public bool IsDetachStayTransform, IsAttachPreLateUpdate;
             public string AttachLocator, AttachLocatorSearchId;
@@ -320,12 +377,21 @@ namespace Gallop.CutIn.Cutt
         public class EffectTrack : Track<EffectKey>
         {
             public string _searchId;
+            public bool _isCheckCharacterId;
+            public int _playConditionType, _targetCharacterId;
+            public EnvironmentTime _timeData;
             public bool _isValidTimeScaleCurve;
             public bool IsEnableCharaSubColor;
             public bool IsFlash;
             public string FlashName;
             public GameObject _prefab;
             public BoolValue IsOverrideSubEmitter;
+        }
+
+        [Serializable]
+        public struct EnvironmentTime
+        {
+            public int _season, _time, _weather;
         }
 
         [Serializable]
@@ -380,7 +446,12 @@ namespace Gallop.CutIn.Cutt
         }
 
         [Serializable]
-        public class CameraMotion : Motion { public bool _enable; }
+        public class CameraMotion : Motion
+        {
+            public bool _enable, _isUseTypeMotion;
+            public int _motionType;
+            public AnimationClip[] _replacableClips;
+        }
 
         [Serializable]
         public class CameraTargetTrack : Track<CameraTarget>
@@ -395,6 +466,7 @@ namespace Gallop.CutIn.Cutt
             public int _targetCharacterId;
             public bool _individualScale;
             public int[] _targetCharacterIndices;
+            public bool _isMainAndSubAverage;
         }
 
         [Serializable]
@@ -414,6 +486,10 @@ namespace Gallop.CutIn.Cutt
         {
             public CharacterKeys _characterKeys;
             public Track<CharacterMotion> _characterMotionKeys;
+            public Track<CharacterMotionBlend>[] CharacterMotionBlendKeyArray;
+            [NonSerialized] internal AudiencePalette[] Palettes;
+            [NonSerialized] internal StoryTimelineTypes.StoryTimelineAudienceColorData[] Colors;
+            public Track<FootSmokeKey>[] _characterFootSmokeKeys;
             public Track<CharacterColor>[] _characterColorKeys;
             public CharacterPartTrack[] CharacterPartsKeyArray;
             public Track<CharacterShadowKey>[] _characterShadowKeys;
@@ -579,12 +655,28 @@ namespace Gallop.CutIn.Cutt
         }
 
         [Serializable]
+        public class FootSmokeKey : Key
+        {
+            public float _smokeTiming;
+            public bool _playSmoke;
+        }
+
+        [Serializable]
         public class CharacterKeys : Track<CharacterKey>
         {
+            public int _attribute, _groupId;
             public int _characterType;
             public int _charaIndex;
             public int _selectCharaId, _selectClothId, _selectHeadId;
             public bool _isUseDressDataHeadModelSubId;
+            public bool _isForceTransformOffset, _isForceDisableTransformOffset;
+            public bool IsRandom;
+            public bool _isOverrideZekkenByTimeline;
+            public int _zekkenColor, _zekkenFontColor, _frameColor, _zekkenNo;
+            public bool _isUseClothCategoryOverride;
+            public CySpringDataContainer.Category _overrideClothCategory;
+            internal CySpringDataContainer.Category ClothOverride => _isUseClothCategoryOverride
+                ? _overrideClothCategory : CySpringDataContainer.Category.Invalid;
         }
 
         [Serializable]
@@ -637,6 +729,14 @@ namespace Gallop.CutIn.Cutt
         [Serializable]
         public class CharacterColor : Key
         {
+            internal CharacterColor ForAudience(AudiencePalette key)
+            {
+                var copy = (CharacterColor)MemberwiseClone();
+                // The palette key owns the transition for its nested lighting data.
+                copy._frame = key._frame;
+                copy._params = key._params;
+                return copy;
+            }
             public Interpolation[] _params;
             public VectorValue LightDir;
             public EnumValue UseOriginalDirectionalLight;
@@ -690,7 +790,11 @@ namespace Gallop.CutIn.Cutt
             public bool[] _enableCySpringList;
             public string[] _targetCySpringNameList;
             public bool _isAffectOwnerRotation = true;
+            public bool _pauseCySpring, _resumeCySpring;
+            public int[] _targetPauseCySpringCharaIdList, _targetResumeCySpringCharaIdList;
             public float CySpringRate = 1f;
+            public bool IsUseClothCategoryOverride;
+            public CySpringDataContainer.Category _overrideClothCategory;
             public bool _visible;
             public bool IsEmissiveColor;
             public Color EmissiveColor;
@@ -707,10 +811,26 @@ namespace Gallop.CutIn.Cutt
         }
 
         [Serializable]
+        public class CharacterMotionBlend : Key
+        {
+            public Interpolation[] _params;
+            public float _motionSpeed = 1f, _runBlendRate, _cancelRate = 1f;
+            public bool _isCancelX, _isCancelY, _isCancelZ, _isCancelScaleAveragePos;
+            public int _cancelOffsetCheckTarget;
+            public Vector3 _cancelFixPos;
+        }
+
+        [Serializable]
         public class CharacterMotion : Motion
         {
+            public bool _isUseTypeMotion, _isUseRunMode;
+            [NonSerialized] internal float RunTimeScale;
+            public int _typeMotionFlags, _bodyMotionType, _facialMotionType, _positionMotionType, _earMotionType;
+            internal CharacterMotion CopyForTraining() => (CharacterMotion)MemberwiseClone();
             public AnimationClip _bodyClip;
             public AnimationClip[] _bodyClips;
+            public AnimationClip[] _bodyReplaceClip1, _bodyReplacableClips, _positionReplacableClips;
+            public DrivenKeyAnimation[] _facialReplacableClips, _earReplacableClips;
             public string _bodyClipName;
             public AnimationClip _positionClip;
             public BoolValue _isApplyPositionClipScale;
@@ -972,10 +1092,27 @@ namespace Gallop.CutIn.Cutt
         [Serializable]
         public class SoundKey : Key
         {
+            public int _attribute;
             public Sound _bgmData;
             public Sound _seData;
+            public SoundCharaLinkSettings _seCharaLinkSettings;
+            public SoundCharaTypeData _seCharaTypeData;
             public Sound _envData;
             public Voice _voiceData;
+        }
+
+        [Serializable]
+        public class SoundCharaLinkSettings
+        {
+            public bool _enable;
+            public int _charaTimelineIndex;
+        }
+
+        [Serializable]
+        public class SoundCharaTypeData
+        {
+            public bool _enabledCharaType, _enabledSpecificChara;
+            public int[] _specificCharaIdList;
         }
 
         [Serializable]

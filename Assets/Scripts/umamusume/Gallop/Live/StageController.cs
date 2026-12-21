@@ -68,6 +68,19 @@ namespace Gallop.Live
 
     public partial class StageController : MonoBehaviour
     {
+        private Texture _musicImageTexture;
+        private Texture _musicJacketTexture;
+        public Texture MusicImageTexture
+        {
+            get => _musicImageTexture;
+            set { if (_musicImageTexture == null) _musicImageTexture = value; }
+        }
+        public Texture MusicJacketTexture
+        {
+            get => _musicJacketTexture;
+            set { if (_musicJacketTexture == null) _musicJacketTexture = value; }
+        }
+
         [SerializeField]
         private GameObject[] _blackBoardNamePrefabs;
         [SerializeField]
@@ -1630,7 +1643,14 @@ namespace Gallop.Live
             var renderers = child.GetComponents<Renderer>();
             for (int i = 0; i < renderers.Length; i++)
                 CacheBgColor1Renderer(renderers[i]);
-            works.Add(new StageObjectWorkInfo { transform = child, originalParent = child.parent, startTransform = new TransformBaseData { position = child.localPosition, rotation = child.localRotation, scale = child.localScale }, renderers = renderers, OriginMainTexture = renderers.Length > 0 && renderers[0].sharedMaterial != null ? renderers[0].sharedMaterial.mainTexture : null });
+            var material = renderers.Length > 0 ? renderers[0].sharedMaterial : null;
+            works.Add(new StageObjectWorkInfo
+            {
+                transform = child, originalParent = child.parent,
+                startTransform = new TransformBaseData { position = child.localPosition, rotation = child.localRotation, scale = child.localScale },
+                renderers = renderers,
+                OriginMainTexture = material && material != _depthOnlyCubeMaterial ? material.mainTexture : null
+            });
         }
 
         internal void UnregisterObjectTransform(Transform child, string nameSuffixToken)

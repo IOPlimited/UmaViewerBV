@@ -18,14 +18,14 @@ internal sealed class GachaCharacterShading : IDisposable
         this.renderers = Array.ConvertAll(renderers, renderer => new RendererMaterials(renderer));
     }
 
-    public void Sample(int frame, float time)
+    public void Sample(int frame, float time, float mappingScale = 1f)
     {
         GachaCutInPlayer.GetKeyInterval(holograms, frame, out var holo, out var nextHolo);
         GachaCutInPlayer.GetKeyInterval(mappings, frame, out var mapping, out var nextMapping);
         float holoBlend = Blend(holo, nextHolo, nextHolo?._params, frame);
         float mappingBlend = Blend(mapping, nextMapping, nextMapping?._params, frame);
         foreach (var renderer in renderers)
-            renderer.Sample(holo, nextHolo, holoBlend, mapping, nextMapping, mappingBlend, time);
+            renderer.Sample(holo, nextHolo, holoBlend, mapping, nextMapping, mappingBlend, time, mappingScale);
     }
 
     private static float Blend(Key first, Key next, Interpolation[] parameters, int frame)
@@ -56,7 +56,7 @@ internal sealed class GachaCharacterShading : IDisposable
         }
 
         public void Sample(HologramKey holo, HologramKey nextHolo, float holoBlend,
-            ScreenMappingKey mapping, ScreenMappingKey nextMapping, float mappingBlend, float time)
+            ScreenMappingKey mapping, ScreenMappingKey nextMapping, float mappingBlend, float time, float mappingScale)
         {
             bool changed = false;
             for (int index = 0; index < originals.Length; index++)
@@ -85,7 +85,7 @@ internal sealed class GachaCharacterShading : IDisposable
                             ApplyHologram(material, holo, nextHolo ?? holo, holoBlend, time);
                         else
                             ApplyMapping(material, parameters, MappingFor(part, nextMapping) ?? parameters,
-                                mappingBlend, mapping);
+                                mappingBlend, mapping, mappingScale);
                     }
                 }
                 changed |= materials[index] != material;
@@ -155,15 +155,15 @@ internal sealed class GachaCharacterShading : IDisposable
         };
 
     private static void ApplyMapping(Material material, ScreenMappingParam a, ScreenMappingParam b,
-        float blend, ScreenMappingKey key)
+        float blend, ScreenMappingKey key, float mappingScale)
     {
         material.SetColor("_ScreenMappingColor", Color.Lerp(a.Color, b.Color, blend));
         material.SetFloat("_ScreenMappingColorPower", Mathf.Lerp(a.ColorPower, b.ColorPower, blend));
         material.SetFloat("_ScreenMappingBlendMode", a.BlendMode);
         material.SetFloat("_ScreenMappingPatternType", a.PatternType);
         material.SetFloat("_ScreenMappingPatternReverse", a.IsReversePattern ? 1f : 0f);
-        material.SetFloat("_ScreenMappingPatternInterval", Mathf.Lerp(a.PatternInterval, b.PatternInterval, blend));
-        material.SetFloat("_ScreenMappingPatternLength", Mathf.Lerp(a.PatternLength, b.PatternLength, blend));
+        material.SetFloat("_ScreenMappingPatternInterval", Mathf.Lerp(a.PatternInterval, b.PatternInterval, blend) / mappingScale);
+        material.SetFloat("_ScreenMappingPatternLength", Mathf.Lerp(a.PatternLength, b.PatternLength, blend) / mappingScale);
         material.SetFloat("_ScreenMappingAppliesNoseShadow", key.AppliesNoseShadow ? 1f : 0f);
         material.SetFloat("_ScreenMappingAppliesMouthShadow", key.AppliesMouthShadow ? 1f : 0f);
     }

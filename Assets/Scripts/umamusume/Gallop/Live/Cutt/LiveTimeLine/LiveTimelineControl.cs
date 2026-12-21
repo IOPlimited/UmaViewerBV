@@ -154,12 +154,8 @@ namespace Gallop.Live.Cutt
         public event Action<LiveTransmittedLightTimeline.UpdateInfo> OnUpdateTransmittedLight;
         public event Action<LiveTransmittedLightTimeline.UpdateInfo, int> OnUpdateTransmittedLightMultiCamera;
         private LiveGlobalFogTimeline.BlinkColorResolver _fogBlinkResolver;
-        // 子系统 A7b：原生 LiveTimelineControl 持有 OnUpdateExposure/OnUpdateToneCurve
-        // 事件（Director.InitializeTimeline 于 0x181a5f21d/0x181a5f247 订阅：
-        // add_OnUpdateExposure RVA=0x1ae96c0、add_OnUpdateToneCurve RVA=0x1aea4b0，
-        // 委托类型 ExposureDelegate/ToneCurveDelegate，签名 in 结构体）。
-        // 这里以同语义的泛型 Action<in T> 近似（C# 泛型委托无 in 变体声明，
-        // 传入后不修改即可对齐原生按引用传递的只读语义）。
+        // Director 订阅曝光和色调曲线事件（原生 add_OnUpdateExposure 0x1ae96c0、
+        // add_OnUpdateToneCurve 0x1aea4b0）。回调只读取传入的参数。
         public event Action<LiveExposureToneCurveTimeline.ExposureUpdateInfo> OnUpdateExposure;
         public event Action<LiveExposureToneCurveTimeline.ToneCurveUpdateInfo> OnUpdateToneCurve;
         public event Spotlight3dUpdateInfoDelegate OnUpdateSpotlight3d;
@@ -170,6 +166,23 @@ namespace Gallop.Live.Cutt
         public event Action<LiveTimelineParticleGroupData, Vector2> OnUpdateParticleGroup;
         public event Action<LiveEffectTimeline.EffectUpdateInfo> OnUpdateEffect;
         public event Action<LiveEffectTimeline.EffectScaleUpdateInfo> OnUpdateEffectScale;
+        public event Action<ContactEffectUpdateInfo> OnUpdateContactEffect;
+
+        private void AlterUpdate_ContactEffect(LiveTimelineWorkSheet sheet)
+        {
+            if (OnUpdateContactEffect == null || sheet.ContactEffectDataList == null) return;
+            for (int index = 0; index < sheet.ContactEffectDataList.Count; index++)
+            {
+                var group = sheet.ContactEffectDataList[index];
+                if (group?.keys == null) continue;
+                FindTimelineKey(out var current, out var next, group.keys, _currentFrame);
+                float interpolation = current != null && next is LiveTimelineKeyWithInterpolate nextContact
+                    ? CalculateInterpolationValueAtTime(current, nextContact, currentLiveTime) : 0f;
+                if (ContactEffectProducer.Evaluate(group, index, _currentFrame, currentLiveTime,
+                    _playMode, interpolation, out var info)) OnUpdateContactEffect(info);
+            }
+        }
+
         private Func<int, bool> _effectOwnerEnabled;
         // Native worksheet lookup indexes SheetType; the last duplicate wins (0x1ae25b0).
         public LiveTimelineWorkSheet GetWorkSheetBySheetIndex(LiveTimelineDefine.SheetIndex index)
@@ -349,10 +362,8 @@ namespace Gallop.Live.Cutt
         }
 
         private string PostFilmBlinkStatus() => _postFilmBlinkAttempts == 0 ? "none" : _postFilmBlinkSuccesses > 0 ? "resolved" : "missing";
-        // 子系统 A7b：Exposure 轨道求值。原生 AlterUpdate_Exposure RVA=0x1acfde0，
-        // AlterLateUpdate 调用点 0x1ac9e0f（AlterUpdate_PostFilm×3 +
-        // MultiCameraPostFilm×3 + MultiCameraPostEffect_BloomDiffusion 之后、
-        // AlterUpdate_BgColor1(0x1aca720) 之前，REPORT §2.5）。
+        // 原生 AlterLateUpdate 在多相机 BloomDiffusion 之后、BgColor1 之前
+        // 调用 AlterUpdate_Exposure（0x1acfde0，调用点 0x1ac9e0f）。
         private void AlterUpdate_Exposure(LiveTimelineWorkSheet sheet, float currentFrame)
         {
             if (OnUpdateExposure == null)
@@ -361,8 +372,7 @@ namespace Gallop.Live.Cutt
             OnUpdateExposure(info);
         }
 
-        // 子系统 A7b：ToneCurve 轨道求值。原生 AlterUpdate_ToneCurve RVA=0x1adace0，
-        // 调用点 0x1ac9e24（紧跟 AlterUpdate_Exposure 之后、BgColor1 之前）。
+        // AlterUpdate_ToneCurve（0x1adace0）紧跟曝光求值，调用点为 0x1ac9e24。
         private void AlterUpdate_ToneCurve(LiveTimelineWorkSheet sheet, float currentFrame)
         {
             if (OnUpdateToneCurve == null)
@@ -953,6 +963,7 @@ namespace Gallop.Live.Cutt
 
         private void Awake()
         {
+            if (Director.instance != null) SheetVariationId = Director.instance.StorySheetVariationId;
             InitializeTimeLineData();
             if (Director.instance)
             {
@@ -987,8 +998,7 @@ namespace Gallop.Live.Cutt
         // Stage-owned audience instances consume this at the original 4ee8610
         // Audience phase, after ObjectControl and before FormationOffset.
         public event Action<LiveTimelineControl> OnUpdateAudience;
-        // Opt-in observation of a real sampler invocation. The action always
-        // executes, even if an audit listener is absent; this is not a dry-run.
+        // Samplers run even when no listener subscribes to this event.
         public event Action<string> OnTimelineSamplerDispatch;
 #if UNITY_EDITOR
         public static Action<LiveTimelineControl, string, Action> EditorSamplerExecutor;
@@ -1207,8 +1217,7 @@ namespace Gallop.Live.Cutt
             if (!sheet.enableAtRuntime)
                 return;
             SampleTimelineTimescale(sheet);
-            // Sampler order is pinned to 4ee8610. These are the installed
-            // consumers; unsupported native families remain in the audit ledger.
+            // Preserve the native sampler order (0x4ee8610).
             DispatchSampler("AlterUpdate_BlinkLight", () => AlterUpdate_BlinkLight(sheet, _currentFrame));
             DispatchSampler("AlterUpdate_IKController", () => AlterUpdate_IKController(sheet, _currentFrame));
             if (_motionSequenceArray != null)
@@ -1275,6 +1284,7 @@ namespace Gallop.Live.Cutt
             DispatchSampler("AlterUpdate_TransmittedLightMask", () => AlterUpdate_TransmittedLightMask(sheet, (int)_currentFrame));
             DispatchSampler("AlterUpdate_Voice", () => AlterUpdate_Voice(sheet));
             DispatchSampler("AlterUpdate_TransparentCamera", AlterUpdate_TransparentCamera);
+            DispatchSampler("AlterUpdate_ContactEffect", () => AlterUpdate_ContactEffect(sheet));
             DispatchSampler("AlterUpdate_ScreenCapture", () => AlterUpdate_ScreenCapture(sheet, (int)_currentFrame));
             OnAfterTimelineUpdate?.Invoke();
             _isNowAlterUpdate = false;

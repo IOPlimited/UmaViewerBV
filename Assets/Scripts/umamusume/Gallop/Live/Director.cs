@@ -12,6 +12,7 @@ namespace Gallop.Live
     public partial class Director : MonoBehaviour
     {
         private static Director _instance = null;
+        internal int StorySheetVariationId { get; set; }
         public LiveTimelineControl _liveTimelineControl; //Edited to public
         [SerializeField]
         public float _liveCurrentTime; //Edited to public
@@ -34,7 +35,19 @@ namespace Gallop.Live
         }
 
         private readonly RenderFadeSurface _renderFadeSurface = new RenderFadeSurface();
-        public Color PresentationFadeColor => _renderFadeSurface.Color;
+        public Color PresentationFadeColor
+        {
+            get
+            {
+                var settings = _liveSettingsResources;
+                if (!storyExcerpt || settings.PlayEndFadeColor == 0) return _renderFadeSurface.Color;
+                float elapsed = _liveCurrentTime * 60f - settings.PlayEndFadeStartFrame;
+                if (elapsed < 0f) return _renderFadeSurface.Color;
+                var end = settings.PlayEndFadeColor == 2 ? Color.white : Color.black;
+                return Color.Lerp(_renderFadeSurface.Color, end,
+                    settings.PlayEndFadeFrameCount > 0 ? elapsed / settings.PlayEndFadeFrameCount : 1f);
+            }
+        }
 
         private void OnUpdateFade(Color color) => _fadeController.SetColor(color);
         public void InitializeLiveFadeSurfaces(ILiveFadeSurface landscape, ILiveFadeSurface portrait, ILiveFadeSurface fullPortrait) => _fadeController.Initialize(landscape, portrait, fullPortrait);
@@ -210,6 +223,7 @@ namespace Gallop.Live
         private LiveVolumeLightController _volumeLightController;
         private LiveStageParticleController _stageParticleController;
         private LiveEffectController _effectController;
+        private LiveContactEffectController _contactEffectController;
         private readonly Dictionary<int, Transform> _effectStageObjects = new Dictionary<int, Transform>();
         private float _effectLastTimelineTime = float.NaN;
         public const string Spotlight3dControllerPath = "3d/env/live/common/spotlight3d/pfb_env_live_cmn_spotlight3d_controller000";
@@ -269,6 +283,27 @@ namespace Gallop.Live
             return index >= 0 && index < locators.Length ? locators[index]?.liveRootTransform : null;
         }
 
+        private static readonly string[] EffectOccurrenceBones = {
+            "Head", "Nose", "Eye_middle_01_L", "Eye_bottom_01_L", "Eye_middle_01_R", "Eye_bottom_01_R",
+            "Neck", "Chest", "Waist", "Hand_Attach_L", "Thumb_03_L", "Index_03_L", "Middle_03_L",
+            "Ring_03_L", "Pinky_03_L", "Hand_Attach_R", "Thumb_03_R", "Index_03_R", "Middle_03_R",
+            "Ring_03_R", "Pinky_03_R", "Ankle_L", "Toe_L", "Ankle_R", "Toe_R", "Position"
+        };
+
+        private Transform ResolveEffectCharacterSpot(int index, int spot)
+        {
+            var locators = _liveTimelineControl.liveCharactorLocators;
+            if (index < 0 || index >= locators.Length || spot < 0 || spot >= EffectOccurrenceBones.Length)
+                return null;
+            var locator = locators[index] as LiveTimelineCharaLocator;
+            return locator?.Bones != null && locator.Bones.TryGetValue(EffectOccurrenceBones[spot], out var bone) ? bone : null;
+        }
+
+        private Transform ResolveEffectProps(int index, int propsIndex)
+        {
+            return _livePropsController?.GetStageAttachmentRoot(index, propsIndex);
+        }
+
         private Transform ResolveEffectStageObject(string name, int hash)
         {
             return _effectStageObjects.TryGetValue(hash, out var owner) ? owner : null;
@@ -276,6 +311,11 @@ namespace Gallop.Live
 
         private void InitializeLiveEffects(int normalLayer, int excludedLayer, int transparentLayer)
         {
+            if (_contactEffectController != null)
+            {
+                _liveTimelineControl.OnUpdateContactEffect -= _contactEffectController.Update;
+                _contactEffectController.Dispose();
+            }
             if (_effectController != null)
             {
                 _liveTimelineControl.OnUpdateEffect -= _effectController.Update;
@@ -287,12 +327,15 @@ namespace Gallop.Live
             foreach (var item in _liveTimelineControl.StageObjectMap)
                 if (item.Value != null)
                     _effectStageObjects[FNVHash.Generate(item.Key)] = item.Value.transform;
-            _effectController = new LiveEffectController(transform, transform, ResolveEffectCharacter, ResolveEffectStageObject, normalLayer, excludedLayer, transparentLayer);
+            _effectController = new LiveEffectController(transform, transform, ResolveEffectCharacterSpot, ResolveEffectProps, ResolveEffectStageObject, normalLayer, excludedLayer, transparentLayer);
             // Effect.Update owner19 reads Director._mainCameraTransform (native
             // 0x4e8b85f), and must follow switches rather than the Director root.
             _effectController.CameraOwner = () => MainCameraTransform;
             var sheet = _liveTimelineControl.GetWorkSheetBySheetIndex(LiveTimelineDefine.SheetIndex.MainLive);
             _effectController.Load(sheet, TimelinePlayerMode.Default, variation => variation == _liveTimelineControl.SheetVariationId);
+            _contactEffectController = new LiveContactEffectController(CharaContainerScript);
+            _contactEffectController.Load(sheet, TimelinePlayerMode.Default);
+            _liveTimelineControl.OnUpdateContactEffect += _contactEffectController.Update;
             _liveTimelineControl.OnUpdateEffect += _effectController.Update;
             _liveTimelineControl.OnUpdateEffectScale += _effectController.UpdateScale;
             _liveTimelineControl.ResetEffectTimelineForSeek();
@@ -436,12 +479,8 @@ namespace Gallop.Live
             }
         }
 
-        // [REPORT §10.3-B1/§4.2] 原生 RegisterPass 按相机组逐台注册后处理；
-        // 演示相机组 = cutt prefab 的时间轴相机（_cameraObjects，InitializeCamera
-        // 收集，CameraSwitcher 逐台 SetActive 激活）。成员判定取代 master7 原
-        // "camera == MainRenderCamera 引用相等"门控，使切换帧新旧相机同帧都
-        // 持有完整后处理链。多相机（MultiCamera）/镜面反射/监视器捕获相机
-        // 不在组内，继续走各自链路。
+        // InitializeCamera 收集时间轴相机。切换帧内新旧相机都需要完整的后处理链。
+        // 多相机、镜面反射和监视器捕获各自处理。
         public bool IsPresentationCamera(Camera camera)
         {
             if (camera == null || _cameraObjects == null)
@@ -492,8 +531,9 @@ namespace Gallop.Live
             {
                 _instance = this;
                 Gallop.RenderPipeline.PostImageEffectFeature.ResetRuntimeParameter();
-                Debug.Log(string.Format(CUTT_PATH, live.MusicId));
-                Builder.LoadAssetPath(string.Format(CUTT_PATH, live.MusicId), transform);
+                string cuttPath = live.CuttPath ?? string.Format(CUTT_PATH, live.MusicId);
+                Debug.Log(cuttPath);
+                Builder.LoadAssetPath(cuttPath, transform);
                 // Character eye tracking can run while subsequent asset preloads yield.
                 // Establish Camera.main before constructing/enabling those characters.
                 InitializeCamera();
@@ -543,10 +583,18 @@ namespace Gallop.Live
 
         public void InitializeUI()
         {
-            UI = GameObject.Find("LiveUI").GetComponent<LiveViewerUI>();
+            UI = gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<LiveViewerUI>(true)).Single();
+            BindPlaybackOwner();
             sliderControl = UI.ProgressBar.GetComponent<SliderControl>();
             LiveViewerUI.Instance.RecordingUI.SetActive(IsRecordVMD);
             LiveViewerUI.Instance.RecordingText.text = $"�� Recording...\r\n VMD will be saved in {Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath)}";
+        }
+
+        public void BindPlaybackOwner()
+        {
+            _instance = this;
+            if (UI) LiveViewerUI.Instance = UI;
         }
 
         internal static int ResolveCharacterColorMask(string name, int flags)
@@ -817,11 +865,7 @@ namespace Gallop.Live
             _liveTimelineControl.OnUpdateEdgeStyle += OnUpdateEdgeStyle;
             _liveTimelineControl.OnUpdateTransmittedLight += OnUpdateTransmittedLight;
             _liveTimelineControl.OnUpdateTransmittedLightMultiCamera += OnUpdateTransmittedLightMultiCamera;
-            // [A7b][原生订阅点] Director.InitializeTimeline 在
-            // 0x181a5f21d（add_OnUpdateExposure RVA=0x1ae96c0）与
-            // 0x181a5f1c9（add_OnUpdateToneCurve RVA=0x1aea4b0）订阅两条轨道，
-            // 顺序：BloomDiffusion → ToneCurve → Spotlight3d → Exposure → PostFilm。
-            // master7 统一在 Initialize 事件绑定块订阅，行为一致。
+            // 原生 InitializeTimeline 在 0x181a5f21d 和 0x181a5f1c9 分别订阅曝光与色调曲线。
             _liveTimelineControl.OnUpdateVolumeLight += OnUpdateVolumeLight;
             _liveTimelineControl.OnUpdateLightShafts += OnUpdateLightShafts;
             _liveTimelineControl.OnUpdateExposure += OnUpdateExposure;
@@ -1048,6 +1092,9 @@ namespace Gallop.Live
         }
 
         public LiveSongAudioPlan AudioPlan { get; private set; }
+        internal float ReadSongClock() => SequenceCompleted != null
+            ? SongPlaybackClock.ReadPlayingSource(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble, liveMusic.sourceList[0])
+            : SongPlaybackClock.Read(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
         // Original AudioManager.UpdateSong uses the audio clock, independently
         // of the smoothed LiveTimeController clock used by scene animation.
         public Func<float> SongAudioTimeOverride { get; set; }
@@ -1066,19 +1113,37 @@ namespace Gallop.Live
         public void PrepareMusic(int songid, List<LiveCharacterLoadData> characters)
         {
             InitializeLiveVariationSelection(songid, characters);
-            AudioPlan = LiveSongAudioPlan.Create(songid, partInfo.SingerCount, characters, OkeCallOnVariationId, IsLiveCall, _liveSettingsResources.OkeLiveVariationPattern, EnabledLiveVariationOrder, VocalCharaIds);
+            int resource = songid;
+            if (StorySheetVariationId != 0)
+                foreach (var rule in _liveSettingsResources.MusicResourceOverrides)
+                {
+                    if (rule.SheetVariationId >= 0 && rule.SheetVariationId != StorySheetVariationId) continue;
+                    if (rule.MusicResourceId > 0) resource = rule.MusicResourceId;
+                    break;
+                }
+            AudioPlan = LiveSongAudioPlan.Create(songid, partInfo.SingerCount, characters, OkeCallOnVariationId,
+                IsLiveCall, _liveSettingsResources.OkeLiveVariationPattern, EnabledLiveVariationOrder, VocalCharaIds, resource);
         }
 
         // Native LiveLoadSettings input; 0 keeps RegisterSongCueSheet's default01.
         public int OkeCallOnVariationId { get; set; }
 
-        public void Play()
+        private bool storyExcerpt;
+        private float storyStartTime;
+
+        public void Play() => PlayFrom(0f);
+
+        internal void PlayFrom(float startTime)
         {
+            storyExcerpt = SequenceCompleted != null && _liveSettingsResources?.PlayEndFrame > 0;
+            storyStartTime = storyExcerpt ? LiveStartControl.StartTimeFromFrame(_liveSettingsResources.PlayStartFrame) : 0f;
+            if (storyExcerpt) totalTime = LiveStartControl.StartTimeFromFrame(_liveSettingsResources.PlayEndFrame);
+            startTime = Mathf.Max(startTime, storyStartTime);
             PreparePlaybackClock();
-            StartMainSongAudio(LiveStartControl.MainSongRequest(partInfo, LiveStartControl.StartTimeFromFrame(0), null));
+            StartMainSongAudio(LiveStartControl.MainSongRequest(partInfo, startTime, null));
             _liveTimeController.StartCalcElapsedTime();
             _isLiveSetup = true;
-            _liveCurrentTime = 0;
+            _liveCurrentTime = startTime;
             // Flash sequences, including Champions, start through their authored keys.
             if (IsRecordVMD)
             {
@@ -1132,6 +1197,7 @@ namespace Gallop.Live
                     if (seek && _liveCurrentTime != _effectLastTimelineTime)
                     {
                         _effectController.ResetForSeek();
+                        _contactEffectController?.ResetForSeek();
                         _liveTimelineControl.ResetEffectTimelineForSeek();
                     }
 
@@ -1313,6 +1379,9 @@ namespace Gallop.Live
         }
 
         bool isExit;
+        // A prepared Story sequence owns its scenes and advances on both skip
+        // and natural completion. Ordinary Live keeps its normal scene exit.
+        public Action SequenceCompleted { get; set; }
         void Update()
         {
             if (isExit)
@@ -1323,6 +1392,7 @@ namespace Gallop.Live
                 if (!IsOfflineRendering && (Input.GetKeyDown(KeyCode.Escape) || _liveCurrentTime >= totalTime))
                 {
                     ExitLive();
+                    return;
                 }
 
                 if (_syncTime == false)
@@ -1333,9 +1403,7 @@ namespace Gallop.Live
                     }
                     else if (liveMusic.sourceList[0].time > 0.01)
                     {
-                        _liveCurrentTime = UI.ProgressBar.value * totalTime;
-                        _liveCurrentTime = Mathf.Clamp(_liveCurrentTime, 0f, Mathf.Max(0f, totalTime - 0.001f));
-                        _liveCurrentTime = SongPlaybackClock.Read(AudioSettings.dspTime, Time.realtimeSinceStartupAsDouble);
+                        _liveCurrentTime = ReadSongClock();
                         SetPlaybackClockTime(_liveCurrentTime);
                         _syncTime = true;
                     }
@@ -1359,7 +1427,7 @@ namespace Gallop.Live
                     }
                     else if (sliderControl.is_Outed)
                     {
-                        _liveCurrentTime = UI.ProgressBar.value * totalTime;
+                        _liveCurrentTime = Mathf.Lerp(storyStartTime, totalTime, UI.ProgressBar.value);
                         SetPlaybackClockTime(_liveCurrentTime);
                         bool remainPaused = sliderControl.IsUserPaused || IsPlaybackPaused;
                         if (liveMusic != null && !remainPaused)
@@ -1372,7 +1440,7 @@ namespace Gallop.Live
                     }
                     else if (sliderControl.is_Touched)
                     {
-                        _liveCurrentTime = UI.ProgressBar.value * totalTime;
+                        _liveCurrentTime = Mathf.Lerp(storyStartTime, totalTime, UI.ProgressBar.value);
                         SetPlaybackClockTime(_liveCurrentTime);
                         if (liveMusic != null)
                         {
@@ -1388,7 +1456,7 @@ namespace Gallop.Live
                     else
                     {
                         AdvancePlaybackClock(Time.deltaTime);
-                        UI.ProgressBar.SetValueWithoutNotify(_liveCurrentTime / totalTime);
+                        UI.ProgressBar.SetValueWithoutNotify(Mathf.InverseLerp(storyStartTime, totalTime, _liveCurrentTime));
                         OnTimelineUpdate(_liveCurrentTime);
                     }
                 }
@@ -1481,6 +1549,7 @@ namespace Gallop.Live
         DateTime ExitTime;
         private void ExitLive()
         {
+            if (isExit) return;
             isExit = true;
             if (_liveTimelineControl.IsRecordVMD)
             {
@@ -1488,6 +1557,16 @@ namespace Gallop.Live
                 SaveCameraVMD();
                 SaveMultiCameraVMD();
                 SaveCharacterVMD();
+            }
+
+            if (SequenceCompleted != null)
+            {
+                _isLiveSetup = false;
+                foreach (var bank in LiveSongAudioControl.Banks(this)) UmaViewerAudio.Stop(bank);
+                var completed = SequenceCompleted;
+                SequenceCompleted = null;
+                completed();
+                return;
             }
 
             UmaSceneController.LoadScene("Version2", null, delegate
@@ -1618,7 +1697,7 @@ namespace Gallop.Live
             }
 
             // Cutt 和歌曲 part 也提前加载，避免进入场景后同步卡顿。
-            AddByKey(string.Format(CUTT_PATH, live.MusicId));
+            AddByKey(live.CuttPath ?? string.Format(CUTT_PATH, live.MusicId));
             AddByKey(string.Format(LIVE_PART_PATH, live.MusicId));
             // Target GetLivePreloadEntries calls ResourcePath.GetCyalumeScorePath
             // and passes its result to AddByKey (RVA 0x1a5c18f -> 0x1a5c19f).
@@ -1910,12 +1989,8 @@ namespace Gallop.Live
             bool dofParametersUpdated = false;
             var renderCamera = MainRenderCamera;
             string bypassReason = null;
-            // [REPORT §10.3-B3] 原生无跨相机 DOF bypass（专用多相机 DOF 轨道是独立轨道，
-            // 主 DOF 轨道始终作用于活跃相机）。删除 master7 自造的
-            // "renderCamera != DofTrackCamera（引用相等）即整体关闭 DOF"——
-            // 该绑定导致多相机/镜面反射/相机切换帧整帧失焦。
-            // 仅保留 renderCamera==null 的退化保护：WorldToViewportPoint/nearClipPlane
-            // 求值需要相机，null 相机时无法算焦点（此时场景本身也无渲染相机）。
+            // 主 DOF 轨道跟随当前渲染相机，多相机 DOF 由独立轨道控制。
+            // 切换相机时仍需计算焦点，只有缺少渲染相机时无法投影。
             if (key != null && renderCamera == null)
                 bypassReason = "no render camera available for DOF evaluation";
             if (key != null && bypassReason == null)
@@ -1994,6 +2069,12 @@ namespace Gallop.Live
             }
 
             string sheet = LiveVoiceCueSheet.Select(live.MusicId, CharaContainerScript.Select(c => c.CharaEntry.Id), _liveSettingsResources ?? LiveSettingsResourceMap.Load(live.MusicId), _liveTimelineControl.SheetVariationId);
+            // JP TryPlayVoice (0x5507de2) returns false when no spoken track is registered.
+            if (string.IsNullOrEmpty(sheet))
+            {
+                _voicePlayError = null;
+                return false;
+            }
             if (!LiveVoiceCueSheet.TryFindEntries(main.AbSounds, sheet, out var acb, out var awb))
             {
                 _voicePlayError = "missing live voice ACB: " + sheet;
@@ -2058,12 +2139,9 @@ namespace Gallop.Live
             parameter = _mainColorCorrection;
         }
 
-        // [A7b] 原生 Director.OnUpdateExposure(RVA=0x1a63430) 三连：
-        // GetActivePostEffect → get_ExposureParam 整块覆盖写（0x1a6349e-0x1a634ae，
-        // IsEnable/DepthMask/Gain/Lift/MaskGain/MaskLift 顺序）→ 空值门后
-        // CameraData.UpdateImageEffectParameter(0x1a0da30)。master7 的参数发布
-        // 由 ApplyBloomParameter 统一完成（含 TargetCamera/DOF），因此这里只写参数，
-        // 末尾调 ApplyBloomParameter 等价原生 UpdateImageEffectParameter。
+        // 原生 OnUpdateExposure（0x1a63430）整块写入曝光参数（0x1a6349e–0x1a634ae）。
+        // ApplyBloomParameter 对应 CameraData.UpdateImageEffectParameter（0x1a0da30），
+        // 将曝光、目标相机与 DOF 参数一起发布。
         private void OnUpdateExposure(LiveExposureToneCurveTimeline.ExposureUpdateInfo info)
         {
             var effect = GetActivePostEffect();
@@ -2075,9 +2153,7 @@ namespace Gallop.Live
             effect.ApplyBloomParameter();
         }
 
-        // [A7b] 原生 Director.OnUpdateToneCurve(RVA=0x1a63f80) 三连：
-        // GetActivePostEffect → get_ToneCurveParam → IsValidity 门(0x1a64000)
-        // 通过才拷贝曲线引用（0x1a64005-0x1a64026）→ UpdateImageEffectParameter。
+        // 原生 OnUpdateToneCurve（0x1a63f80）只在 IsValidity（0x1a64000）通过后复制曲线引用。
         private void OnUpdateToneCurve(LiveExposureToneCurveTimeline.ToneCurveUpdateInfo info)
         {
             var effect = GetActivePostEffect();
@@ -2173,6 +2249,7 @@ namespace Gallop.Live
 
         private void OnDestroy()
         {
+            foreach (var bank in LiveSongAudioControl.Banks(this)) bank.Dispose();
             ScreenCaptures?.Release();
             BackgroundImages?.Release();
             ReleaseLiveTitle();
@@ -2194,6 +2271,7 @@ namespace Gallop.Live
             _livePropsController = null;
             _stageParticleController?.Dispose();
             _effectController?.Dispose();
+            _contactEffectController?.Dispose();
             _spotlightRuntime?.Dispose();
             _lightProjectionController?.Dispose();
             _mirrorBallProjectionTextures.Clear();
@@ -2233,7 +2311,7 @@ namespace Gallop.Live
             _liveTimelineControl.OnUpdateTransmittedLight -= OnUpdateTransmittedLight;
             _liveTimelineControl.OnUpdateTransmittedLightMultiCamera -= OnUpdateTransmittedLightMultiCamera;
             _liveTimelineControl.OnUpdatePostEffect_BloomDiffusion -= OnUpdatePostEffect_BloomDiffusion;
-            // [A7b] 原生 UnbindTimelineEvents(RVA=0x1a69920) 对应解除两条轨道。
+            // 对应原生 UnbindTimelineEvents（0x1a69920）。
             _liveTimelineControl.OnUpdateExposure -= OnUpdateExposure;
             _liveTimelineControl.OnUpdateToneCurve -= OnUpdateToneCurve;
             _liveTimelineControl.OnUpdateVolumeLight -= OnUpdateVolumeLight;
@@ -2252,6 +2330,10 @@ namespace Gallop.Live
 
             if (_spotlightRuntime != null)
                 _liveTimelineControl.OnUpdateSpotlight3d -= _spotlightRuntime.Update;
+            if (_contactEffectController != null)
+            {
+                _liveTimelineControl.OnUpdateContactEffect -= _contactEffectController.Update;
+            }
             if (_lightProjectionController != null)
                 _liveTimelineControl.OnUpdateLightProjection -= _lightProjectionController.Apply;
         }

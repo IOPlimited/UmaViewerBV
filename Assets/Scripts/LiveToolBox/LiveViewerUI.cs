@@ -1,9 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UIElements;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using Toggle=UnityEngine.UI.Toggle;
 
 public class LiveViewerUI : MonoBehaviour
 {
@@ -31,6 +30,8 @@ public class LiveViewerUI : MonoBehaviour
     float height;
     bool playbackPaused;
     bool cursorHidden;
+    private PlaybackSettings settings;
+    private FreeCam observer;
     private void Awake()
     {
         if (Config.Instance == null)
@@ -52,26 +53,42 @@ public class LiveViewerUI : MonoBehaviour
         previousProgress.gameObject.SetActive(false);
         Destroy(previousProgress.gameObject);
         CreatePlaybackProgress();
-        var subtitleToggle=GetComponentsInChildren<Toggle>(true);
-        foreach(var toggle in subtitleToggle)
-            if(toggle.name=="Lyrics")
-            {
-                toggle.name="Subtitles";
-                toggle.onValueChanged=new Toggle.ToggleEvent();
-                toggle.SetIsOnWithoutNotify(LiveSubtitleSettings.Enabled);
-                var label=toggle.GetComponentInChildren<Text>();
-                if(label!=null)label.text="Subtitles";
-                toggle.onValueChanged.AddListener(value=>LiveSubtitleSettings.SetEnabled(value));
-            }
+        settings = new PlaybackSettings(BottonUITransform, value => LiveSubtitleSettings.SetEnabled(value),
+            SetFreeCamera, ResetCamera, LiveSubtitleSettings.Enabled);
         LiveSubtitleSettings.Changed+=RefreshSubtitleToggle;
-        //TrueProgressBar = (UnityEngine.UIElements.Slider)ProgressBar;
+    }
+
+    private void ResetCamera() => observer?.ResetTo(Gallop.Live.Director.instance.MainRenderCamera);
+
+    private void SetFreeCamera(bool active)
+    {
+        var director = Gallop.Live.Director.instance;
+        active = active && director && director.UI == this && director._isLiveSetup && !director.IsOfflineRendering;
+        if (active && !observer)
+        {
+            observer = FreeCam.CreateObserver(transform,
+                () => Application.isFocused && !director.sliderControl.IsDragging &&
+                    (!playbackPaused || !RectTransformUtility.RectangleContainsScreenPoint(BottonUITransform, Input.mousePosition)),
+                cam => director && director._isLiveSetup && !director.IsOfflineRendering &&
+                    (director.IsPresentationCamera(cam) || cam == director.MainRenderCamera));
+            ResetCamera();
+        }
+        else if (!active && observer)
+        {
+            observer.enabled = false;
+            Destroy(observer.gameObject);
+            observer = null;
+        }
+        settings.SetCamera(active);
+        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
     }
 
     private void Update()
     {
         var director = Gallop.Live.Director.instance;
-        if (director == null || !director._isLiveSetup)
+        if (director == null || director.UI != this || !director._isLiveSetup)
         {
+            if (observer) SetFreeCamera(false);
             RestoreCursor();
             playbackPaused = false;
             return;
@@ -82,10 +99,15 @@ public class LiveViewerUI : MonoBehaviour
         {
             director.sliderControl?.TogglePause();
         }
+        if (!director.IsOfflineRendering && Input.GetKeyDown(KeyCode.C)) SetFreeCamera(!observer);
+        if (observer && Input.GetKeyDown(KeyCode.Home)) ResetCamera();
+        if (observer && director.sliderControl.is_Outed && EventSystem.current)
+            EventSystem.current.SetSelectedGameObject(null);
 
         bool paused = director.IsPlaybackPaused ||
             (director.sliderControl != null && director.sliderControl.is_Touched);
-        if (paused == playbackPaused) return;
+        if (paused == playbackPaused && (paused || !observer || !Cursor.visible)) return;
+        if (!paused) settings.Collapse();
         playbackPaused = paused;
         ApplyPlaybackVisibility(paused);
     }
@@ -109,6 +131,7 @@ public class LiveViewerUI : MonoBehaviour
 
     private void OnDisable()
     {
+        if (observer) SetFreeCamera(false);
         RestoreCursor();
     }
 
@@ -194,8 +217,9 @@ public class LiveViewerUI : MonoBehaviour
         }
         bool paused = live.IsPlaybackPaused ||
             (live.sliderControl != null && live.sliderControl.is_Touched);
-        UnityEngine.Cursor.visible = paused;
-        UnityEngine.Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
+        bool showCursor = paused && !(observer && observer.IsLooking);
+        UnityEngine.Cursor.visible = showCursor;
+        UnityEngine.Cursor.lockState = showCursor ? CursorLockMode.None : CursorLockMode.Locked;
         targetHeight = paused ? 0f : -height;
     }
 
@@ -247,7 +271,6 @@ public class LiveViewerUI : MonoBehaviour
     }
     private void RefreshSubtitleToggle(bool enabled)
     {
-        foreach(var toggle in GetComponentsInChildren<Toggle>(true))
-            if(toggle.name=="Subtitles")toggle.SetIsOnWithoutNotify(enabled);
+        settings.SetSubtitles(enabled);
     }
 }

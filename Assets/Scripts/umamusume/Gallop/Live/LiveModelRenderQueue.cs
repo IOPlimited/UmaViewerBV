@@ -8,7 +8,7 @@ namespace Gallop.Live
     // mirrors/monitor/multi cameras. No LateUpdate snapshot can serve all views.
     public sealed class LiveModelRenderQueue
     {
-        public enum Part { FaceSkin,Head,HeadWithoutHair,Eye,Mouth,FaceProp,Hair,HairProp,Body,Tail,Mayu,Jaw,Attachment,HeadObj,BodyBillboard,HairBillboard,Prop,Alpha }
+        public enum Part { FaceSkin,Head,HeadWithoutHair,Eye,Mouth,FaceProp,Hair,HairProp,Body,Tail,Mayu,Jaw,Attachment,HeadObj,BodyBillboard,HairBillboard,Prop,Alpha,FaceEffect,TearDrop }
         public struct MaterialBinding { public Material material;public Renderer renderer;public Part part;public string rendererName;public int queueOffset; }
         [Serializable] public struct Observation
         {
@@ -18,13 +18,18 @@ namespace Gallop.Live
         public sealed class ActorBinding
         {
             public UmaContainerCharacter actor;
+            internal float? depthOverride;
+            internal Action<ActorBinding, int> applyOrder;
             public readonly List<MaterialBinding> materials=new List<MaterialBinding>();
             public readonly List<string> unverified=new List<string>();
         }
         struct DepthInfo { public int index;public float depth; }
         readonly List<ActorBinding> _actors=new List<ActorBinding>();
-        struct CameraScope { public Camera camera;public int callbacks; }
+        bool _eventModels;
+        static readonly int GlobalCameraFov=Shader.PropertyToID("_GlobalCameraFov");
+        struct CameraScope { public Camera camera;public int callbacks;public float previousFov; }
         readonly List<CameraScope> _cameraScopes=new List<CameraScope>();
+        static readonly IComparer<DepthInfo> DepthComparer=Comparer<DepthInfo>.Create((a,b)=>CompareDepth(a.depth,b.depth));
         DepthInfo[] _depth=Array.Empty<DepthInfo>();
         public IReadOnlyList<ActorBinding> Actors=>_actors;
         public Camera LastCamera { get; private set; }
@@ -66,7 +71,11 @@ namespace Gallop.Live
                 default:return 2000;
             }
         }
-        public void Clear(){_actors.Clear();_depth=Array.Empty<DepthInfo>();_cameraScopes.Clear();LastCamera=null;UpdateCount=0;}
+        public void Clear()
+        {
+            if(_cameraScopes.Count>0)Shader.SetGlobalFloat(GlobalCameraFov,_cameraScopes[0].previousFov);
+            _actors.Clear();_depth=Array.Empty<DepthInfo>();_cameraScopes.Clear();LastCamera=null;UpdateCount=0;
+        }
         public void BeginCamera(Camera camera)
         {
             if(camera==null)return;
@@ -75,7 +84,8 @@ namespace Gallop.Live
             {
                 var scope=_cameraScopes[last];scope.callbacks++;_cameraScopes[last]=scope;
             }
-            else _cameraScopes.Add(new CameraScope{camera=camera,callbacks=1});
+            else _cameraScopes.Add(new CameraScope{camera=camera,callbacks=1,previousFov=Shader.GetGlobalFloat(GlobalCameraFov)});
+            Shader.SetGlobalFloat(GlobalCameraFov,Mathf.Min(camera.fieldOfView/30f,1f));
             Update(camera);
         }
         public void EndCamera(Camera camera)
@@ -90,20 +100,25 @@ namespace Gallop.Live
             }
             if(--scope.callbacks>0){_cameraScopes[last]=scope;return;}
             _cameraScopes.RemoveAt(last);
+            Shader.SetGlobalFloat(GlobalCameraFov,scope.previousFov);
             // SubmitRenderRequest may nest a mirror camera inside its receiver.
             // Restore that receiver's view-dependent queues before its remaining draws.
             if(last>0&&_cameraScopes[last-1].camera!=null)Update(_cameraScopes[last-1].camera);
         }
-        public void Bind(IList<UmaContainerCharacter> actors)
+        public void Bind(IList<UmaContainerCharacter> actors,Func<int,Renderer[]> eventRenderers=null)
         {
-            Clear();if(actors==null)return;
+            Clear();
+            _eventModels=eventRenderers!=null;
+            if(actors==null)return;
             for(int i=0;i<actors.Count;i++)
             {
                 var actor=actors[i];if(actor==null)continue;
                 var binding=new ActorBinding{actor=actor};_actors.Add(binding);
-                var renderers=actor.GetComponentsInChildren<Renderer>(true);
+                var renderers=eventRenderers!=null?eventRenderers(i):actor.GetComponentsInChildren<Renderer>(true);
                 bool hasHair=false;
                 foreach(var r in renderers)if(r!=null&&r.name=="M_Hair")hasHair=true;
+                var jaw=_eventModels && actor.Head && actor.Head.TryGetComponent<AssetHolder>(out var holder)
+                    ? holder.Get<GameObject>("linemesh00") : null;
                 var seen=new HashSet<Material>();
                 foreach(var renderer in renderers)
                 {
@@ -118,6 +133,14 @@ namespace Gallop.Live
                         material.name=material.name.Replace(" (Instance)","");
                         bool alpha=TryAlpha(renderer.name,out int alphaOffset,out Part secondPart);
                         bool recognized=TryPart(renderer.name,material,hasHair,out var part);
+                        if(_eventModels && !recognized && !alpha)
+                        {
+                            // The jaw is a separate renderer despite sharing the face material name.
+                            if(renderer.gameObject==jaw){part=Part.Jaw;recognized=true;}
+                            else if(renderer.gameObject==actor.StaticTear_L || renderer.gameObject==actor.StaticTear_R || renderer.name=="M_Cheek")
+                            {part=Part.FaceEffect;recognized=true;}
+                            else if(renderer.name=="M_Tear"){part=Part.TearDrop;recognized=true;}
+                        }
                         if(alpha)
                         {
                             recognized=true;
@@ -136,7 +159,7 @@ namespace Gallop.Live
                         // Retain the tested workaround pending a complete fix
                         // of the balloon draw/depth path; this is not a native
                         // all-renderer sorting-order rule.
-                        renderer.sortingOrder=1000;
+                        renderer.sortingOrder=_eventModels&&!alpha?0:1000;
                         if(actor.IsMini&&renderer.name=="M_Face"){part=Part.FaceSkin;recognized=true;}
                         if(actor.IsMini&&renderer.name=="M_Mouth"){part=Part.Mouth;recognized=true;}
                         if(recognized)
@@ -153,9 +176,7 @@ namespace Gallop.Live
             int mainCount=0;foreach(var binding in _actors)if(!binding.actor.IsMini)mainCount++;
             _depth=new DepthInfo[mainCount];
         }
-        // These authored renderer names are read by the original parts initializer
-        // 0x5166910. Unknown/alpha/fade subclasses stay visible in the audit instead
-        // of applying base opaque formulas to transparent or custom effect parts.
+        // Leave unrecognized parts untouched so opaque queue rules do not override custom effects.
         public static bool TryPart(string rendererName,Material material,bool hasHair,out Part part)
         {
             part=default;
@@ -221,12 +242,19 @@ namespace Gallop.Live
                         if(binding.material!=null)binding.material.renderQueue=MiniQueue(binding.part);
                     continue;
                 }
-                _depth[ordinal++]=new DepthInfo{index=i,depth=camera!=null?camera.worldToCameraMatrix.MultiplyPoint(position).z:0};
+                if(_eventModels && (actor==null || !actor.gameObject.activeInHierarchy))continue;
+                float depth=_actors[i].depthOverride ?? (camera!=null ? camera.worldToCameraMatrix.MultiplyPoint(position).z : 0f);
+                _depth[ordinal++]=new DepthInfo{index=i,depth=depth};
             }
-            Array.Sort(_depth,(a,b)=>CompareDepth(a.depth,b.depth));
-            for(int order=0;order<_depth.Length;order++)
-                foreach(var binding in _actors[_depth[order].index].materials)
-                    if(binding.material!=null)binding.material.renderQueue=Queue(binding.part,order,binding.queueOffset);
+            Array.Sort(_depth,0,ordinal,DepthComparer);
+            for(int order=0;order<ordinal;order++)
+            {
+                var actor=_actors[_depth[order].index];
+                if(actor.applyOrder!=null)actor.applyOrder(actor,order);
+                else foreach(var binding in actor.materials)
+                    if(binding.material!=null)
+                        binding.material.renderQueue=Queue(binding.part,order,binding.queueOffset);
+            }
         }
     }
 }

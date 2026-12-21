@@ -228,8 +228,36 @@ namespace Gallop.Live
             }
         }
 
+        // Motion sound banks can contain only aliases. A synth reference of
+        // type 5 indexes OutsideLinkTable, whose Id belongs to the target ACB.
+        internal static bool TryGetOutsideCue(Stream stream, int cueId, out string sheet, out int targetId)
+        {
+            sheet = null;
+            targetId = -1;
+            var header = new UtfTable(stream, 0);
+            if (!header.Query(0, "OutsideLinkTable", out VLData refs) || refs.Size == 0 ||
+                !header.Query(0, "StringValueTable", out VLData strings) ||
+                !header.Query(0, "CueTable", out VLData data)) return false;
+            var cues = new UtfTable(stream, data.Offset);
+            var waves = new List<int>();
+            int link = -1;
+            for (int row = 0; row < cues.Rows; ++row)
+            {
+                if (!cues.Query(row, "CueId", out uint id) || id != cueId) continue;
+                if (cues.Query(row, "ReferenceType", out byte type) && cues.Query(row, "ReferenceIndex", out ushort index))
+                    WalkReference(stream, header, type, index, waves, 0, i => { if (link < 0) link = i; });
+                break;
+            }
+            if (waves.Count > 0 || link < 0) return false;
+            var links = new UtfTable(stream, refs.Offset);
+            if (!links.Query(link, "Id", out uint target) || !links.Query(link, "AcbNameStringIndex", out ushort name) ||
+                !new UtfTable(stream, strings.Offset).Query(name, "StringValue", out sheet)) return false;
+            targetId = checked((int)target);
+            return !string.IsNullOrEmpty(sheet);
+        }
+
         private static void WalkReference(Stream stream, UtfTable header, int referenceType, int referenceIndex,
-            List<int> waveRows, int depth)
+            List<int> waveRows, int depth, Action<int> outside = null)
         {
             if (depth > 8 || referenceIndex < 0) return;
             switch (referenceType)
@@ -243,7 +271,7 @@ namespace Gallop.Live
                     var table = new UtfTable(stream, data.Offset, out int rows, out _);
                     if (referenceIndex >= rows) return;
                     if (!table.Query(referenceIndex, "ReferenceItems", out VLData items)) return;
-                    WalkReferenceItems(stream, header, items, waveRows, depth);
+                    WalkReferenceItems(stream, header, items, waveRows, depth, outside);
                     break;
                 }
                 case 3:
@@ -255,8 +283,8 @@ namespace Gallop.Live
                     int trackCount = (int)(trackIndex.Size / 2);
                     for (int i = 0; i < trackCount; i++)
                     {
-                        int trackRow = ReadInt16BE(stream, trackIndex.Offset + (uint)(i * 2));
-                        if (trackRow < 0) continue;
+                        int trackRow = ReadUInt16BE(stream, trackIndex.Offset + (uint)(i * 2));
+                        if (trackRow < 0 || trackRow == ushort.MaxValue) continue;
                         if (!header.Query(0, "TrackTable", out VLData trackData)) continue;
                         var trackTable = new UtfTable(stream, trackData.Offset, out int trackRows, out _);
                         if (trackRow >= trackRows || !trackTable.Query(trackRow, "EventIndex", out ushort eventIndex)) continue;
@@ -265,7 +293,7 @@ namespace Gallop.Live
                             !header.Query(0, "CommandTable", out commandData)) continue;
                         var commandTable = new UtfTable(stream, commandData.Offset, out int commandRows, out _);
                         if (eventIndex >= commandRows || !commandTable.Query(eventIndex, "Command", out VLData command)) continue;
-                        WalkCommandTlvs(stream, header, command, waveRows, depth);
+                        WalkCommandTlvs(stream, header, command, waveRows, depth, outside);
                     }
                     break;
                 }
@@ -278,7 +306,7 @@ namespace Gallop.Live
                         !TryReadInt(table, referenceIndex, table.GetColumn("ReferenceType"), out long type) ||
                         !TryReadInt(table, referenceIndex, table.GetColumn("ReferenceIndex"), out long index))
                         return;
-                    WalkReference(stream, header, (int)type, (int)index, waveRows, depth + 1);
+                    WalkReference(stream, header, (int)type, (int)index, waveRows, depth + 1, outside);
                     break;
                 }
                 default:
@@ -286,7 +314,7 @@ namespace Gallop.Live
             }
         }
 
-        private static void WalkReferenceItems(Stream stream, UtfTable header, VLData items, List<int> waveRows, int depth)
+        private static void WalkReferenceItems(Stream stream, UtfTable header, VLData items, List<int> waveRows, int depth, Action<int> outside = null)
         {
             int count = (int)(items.Size / 4);
             for (int i = 0; i < count; i++)
@@ -294,11 +322,12 @@ namespace Gallop.Live
                 int type = ReadUInt16BE(stream, items.Offset + (uint)(i * 4));
                 int index = ReadUInt16BE(stream, items.Offset + (uint)(i * 4 + 2));
                 if (type == 1) waveRows.Add(index);
-                else if (type == 2 || type == 3 || type == 7) WalkReference(stream, header, type, index, waveRows, depth + 1);
+                else if (type == 5) outside?.Invoke(index);
+                else if (type == 2 || type == 3 || type == 7) WalkReference(stream, header, type, index, waveRows, depth + 1, outside);
             }
         }
 
-        private static void WalkCommandTlvs(Stream stream, UtfTable header, VLData command, List<int> waveRows, int depth)
+        private static void WalkCommandTlvs(Stream stream, UtfTable header, VLData command, List<int> waveRows, int depth, Action<int> outside = null)
         {
             uint pos = 0;
             while (pos + 3 <= command.Size)
@@ -310,7 +339,7 @@ namespace Gallop.Live
                 {
                     int type = ReadUInt16BE(stream, command.Offset + pos);
                     int index = ReadUInt16BE(stream, command.Offset + pos + 2);
-                    if (type == 2 || type == 3) WalkReference(stream, header, type, index, waveRows, depth + 1);
+                    if (type == 2 || type == 3) WalkReference(stream, header, type, index, waveRows, depth + 1, outside);
                 }
                 pos += (uint)size;
             }
@@ -324,8 +353,6 @@ namespace Gallop.Live
             if (hi < 0 || lo < 0) return -1;
             return (hi << 8) | lo;
         }
-
-        private static int ReadInt16BE(Stream stream, uint offset) => (short)ReadUInt16BE(stream, offset);
 
         private static int ReadByte(Stream stream, uint offset)
         {

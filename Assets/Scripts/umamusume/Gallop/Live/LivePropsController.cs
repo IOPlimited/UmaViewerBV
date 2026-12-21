@@ -718,7 +718,14 @@ namespace Gallop.Live
                     Warn("Unrecovered nonzero props attachType; resolving the explicit named attachment only.");
                 // AttachmentTarget already reflects every command in group order.
                 // Invalid character joints do not suppress offset/scale updates.
-                copy = CharacterJoint(prop.CharacterIndex, a._copyPositionJointName, a._copyPositionJointHash);
+                // ChangeAttach_ToCharaBone resolves both hashes in the prop's joint table.
+                if (a._copyPositionJointHash != 0 && prop.Setting.attachJointNames != null)
+                    foreach (string joint in prop.Setting.attachJointNames)
+                        if (!string.IsNullOrEmpty(joint) && FNVHash.Generate(joint) == a._copyPositionJointHash)
+                        {
+                            copy = CharacterJoint(prop.CharacterIndex, joint);
+                            break;
+                        }
                 float t = prop.AttachmentRatio;
                 position = Vector3.LerpUnclamped(a._offsetPosition, b._offsetPosition, t);
                 rotation = Vector3.LerpUnclamped(a.OffsetRotate, b.OffsetRotate, t);

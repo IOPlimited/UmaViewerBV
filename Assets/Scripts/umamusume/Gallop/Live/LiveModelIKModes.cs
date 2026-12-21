@@ -41,8 +41,7 @@ namespace Gallop.Live
             string[] names={"Wrist_L","Wrist_R"};
             for(int i=0;i<2;i++)
             {
-                var w=ModeLimbs[i]=new LiveGallopTwoBoneIKRuntime();
-                w.Initialize(FindModeNode(names[i]),FindModeNode(names[i]+"_Pole"),i==0?LeftTarget:RightTarget);
+                var w = ModeLimbs[i] = CharacterRig.BindLimb(FindModeNode(names[i]), FindModeNode(names[i]+"_Pole"), i==0 ? LeftTarget : RightTarget);
                 w.IsUseAnimationBlendAlpha=animationBlend;
             }
         }
@@ -141,8 +140,8 @@ namespace Gallop.Live
             ModeLimbs=new LiveGallopTwoBoneIKRuntime[count];int index=0;
             void Make(string name,Transform target)
             {
-                var w=ModeLimbs[index++]=new LiveGallopTwoBoneIKRuntime();
-                w.Initialize(FindModeNode(name),FindModeNode(name+"_Pole"),target);w.IsUseAnimationBlendAlpha=true;
+                var w = ModeLimbs[index++] = CharacterRig.BindLimb(FindModeNode(name), FindModeNode(name+"_Pole"), target);
+                w.IsUseAnimationBlendAlpha = true;
             }
             if(controlLeft){LeftTarget=FindModeNode("Wrist_L_Target");Make("Wrist_L",LeftTarget);}
             if(controlRight){RightTarget=FindModeNode("Wrist_R_Target");Make("Wrist_R",RightTarget);}

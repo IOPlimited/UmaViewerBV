@@ -45,32 +45,13 @@ public class UmaViewerDownload : MonoBehaviour
     {
         if (IsCnCdn)
         {
-            if (Config.Instance.WorkMode == WorkMode.Standalone)
-            {
-                const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/";
-                MANIFEST_ROOT_URL = resourceServer + "resources/Manifest";
-                GENERIC_BASE_URL = resourceServer + "resources/Generic";
+            const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/resources/";
+            MANIFEST_ROOT_URL = resourceServer + "Manifest";
+            GENERIC_BASE_URL = resourceServer + "Generic";
 #if UNITY_ANDROID
-                ASSET_BASE_URL = resourceServer + "resources/Android/assetbundles/";
+            ASSET_BASE_URL = resourceServer + "Android/assetbundles/";
 #else
-                ASSET_BASE_URL = resourceServer + "resources/Windows/assetbundles/";
-#endif
-                return;
-            }
-
-            MANIFEST_ROOT_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
-
-            GENERIC_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
-
-#if UNITY_ANDROID
-            // Android 的 bundle 与 Windows 内容不同（hash 也不同），单独一套目录
-            ASSET_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/android/dat/";
-#else
-            ASSET_BASE_URL =
-                "https://umamusume.cn-sy1.rains3.com/dat/";
+            ASSET_BASE_URL = resourceServer + "Windows/assetbundles/";
 #endif
         }
         else

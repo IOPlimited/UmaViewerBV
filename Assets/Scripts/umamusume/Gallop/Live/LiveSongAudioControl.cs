@@ -72,10 +72,11 @@ namespace Gallop.Live
 
         public static LiveSongAudioPlan Create(int song, int singerCount, IList<LiveCharacterLoadData> characters,
             int requestedOke=0,bool isLiveCall=true,int okePattern=0,IList<int> variations=null,
-            int[] vocalCharaIds=null)
+            int[] vocalCharaIds=null, int resourceSong=0)
         {
             var main = UmaViewerMain.Instance;
-            var eligible = new HashSet<int>(UmaDatabaseController.Instance.ReadSongEligibleCharacters(song));
+            if (resourceSong <= 0) resourceSong = song;
+            var eligible = new HashSet<int>(UmaDatabaseController.Instance.ReadSongEligibleCharacters(resourceSong));
             var order = eligible.OrderBy(x => x).ToArray();
             int seed = int.TryParse(Environment.GetEnvironmentVariable("UMA_LIVE_AUDIO_SEED"), out int supplied)
                 ? supplied : Environment.TickCount;
@@ -86,7 +87,7 @@ namespace Gallop.Live
                 int temporary = order[i]; order[i] = order[j]; order[j] = temporary;
             }
             var plan = new LiveSongAudioPlan { SongId = song, ShuffleSeed = seed, ShuffledEligibleCharacters = order };
-            var voiceEntries = BuildVoiceEntries(main, song);
+            var voiceEntries = BuildVoiceEntries(main, resourceSong);
             // Prefer the installed client's download path before substituting: only a voice
             // that cannot be found in the index or fetched may be replaced. Keep a bounded
             // budget so an offline client cannot stall Live setup by probing every candidate.
@@ -116,10 +117,10 @@ namespace Gallop.Live
                 return ok;
             };
             int count = System.Math.Min(System.Math.Min(singerCount, 7), characters.Count);
-            var excluded = new HashSet<int>(characters.Take(count).Select(x => x.CharaEntry.Id));
+            var excluded = new HashSet<int>(characters.Take(count).Select(x => x.SingerId));
             for (int i = 0; i < count; i++)
             {
-                int character = characters[i].CharaEntry.Id;
+                int character = characters[i].SingerId;
                 bool characterPermitted = eligible.Contains(character);
 
                 // 用户在这个槽位显式选了歌手就用它，否则回落到自动挑选。
@@ -142,7 +143,7 @@ namespace Gallop.Live
                 plan.Voices.Add(new Binding { Slot = i, CharacterId = character, VoiceCharacterId = voice,
                     Reason = reason, Entry = entry });
             }
-            string accompanimentPath=AccompanimentPath(song,requestedOke,isLiveCall,okePattern,variations);
+            string accompanimentPath=AccompanimentPath(resourceSong,requestedOke,isLiveCall,okePattern,variations);
             plan.AccompanimentVariationId=requestedOke>=1?requestedOke:1;
             plan.AccompanimentLiveVariationId=(okePattern==3||okePattern==1&&isLiveCall||okePattern==2&&!isLiveCall)&&variations!=null&&variations.Count>0?variations[0]:0;
             plan.Accompaniment =
@@ -181,7 +182,8 @@ namespace Gallop.Live
         public static IEnumerable<UmaViewerAudio.CuteAudioSource> Banks(Director director)
             => new[] { director.liveMusic }.Concat(director.liveVocal).Where(x => x != null);
 
-        public static void Start(Director director, float time, double scheduledLeadSeconds = 0.1)
+        internal const double ScheduledLeadSeconds = 0.1;
+        public static void Start(Director director, float time, double scheduledLeadSeconds = ScheduledLeadSeconds)
         {
             // All independent streams share one DSP start, including currently
             // silent selector streams, so later part changes never restart audio.

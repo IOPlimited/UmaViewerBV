@@ -1,0 +1,29 @@
+Story menu titles
+
+Japanese names are taken from the game's JP master text_data tables 92, 94,
+and 181, with missing names read from the original JP timeline assets.
+
+Simplified Chinese titles reuse this project's embedded zh-CN-names.json
+and story-zh-CN.bytes. See story-zh-CN-NOTICE.txt for Hachimi and contributor
+credits and the source translation terms. Only title strings are extracted;
+line breaks are normalized to spaces for menu display.
+
+English titles: UmaTL / hachimi-tl-en and its translation contributors.
+https://github.com/UmaTL/hachimi-tl-en
+Source: localized_data/text_data_dict.json, categories 92, 94 and 181.
+Git blob: 669c066e2a2417004ece0cb55164970b39f302e9
+Retrieved: 2026-12-08.
+Contributor credits: https://github.com/UmaTL/hachimi-tl-en/wiki/Translation-Progress
+Usage terms: https://github.com/UmaTL/hachimi-tl-en#data-usage
+UmaTL is not released under an open license. Its data usage terms permit
+attributed use in relevant game community projects with a different scope.
+Underlying translations remain subject to their contributors' terms.
+
+The title table stores Japanese, Simplified Chinese, and English separately.
+An empty translation uses the Japanese original, never another language.
+
+Story menu group titles in story-menu-groups.json use the same sources and
+English source snapshot. JP categories 93 and 112 provide main story chapter
+names and titles; category 189 provides story event names; category 221
+provides extra story group names. Group translations follow the same language
+and Japanese fallback rules as episode titles.

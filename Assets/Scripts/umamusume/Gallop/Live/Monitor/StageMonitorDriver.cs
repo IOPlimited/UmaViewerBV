@@ -94,6 +94,7 @@ namespace Gallop.Live
             public bool useBlendMode;
             public bool useBaseColor;
             public bool useMonitorCamera;
+            public bool useExtraContent;
         }
 
         private LiveTimelineControl _ctl;
@@ -691,6 +692,21 @@ namespace Gallop.Live
                 state.main.offset = capturePosition * 0.5f + Vector2.one * 0.5f - captureSize * 0.5f;
                 state.hasMainTexture = true;
             }
+            else if (curKey.extraContent != 0)
+            {
+                state.useExtraContent = true;
+                Texture goalCapture = Director.instance != null ? Director.instance.FlashRaceInfo.GoalCaptureTexture : null;
+                Texture texture = curKey.extraContent == 1 ? _stage.MusicImageTexture :
+                    curKey.extraContent == 2 ? (goalCapture != null ? goalCapture : _stage.MusicJacketTexture) : null;
+                if (texture != null)
+                {
+                    texture.wrapMode = TextureWrapMode.Clamp;
+                    state.main.texture = texture;
+                    state.main.scale = Vector2.one;
+                    state.main.offset = Vector2.zero;
+                    state.hasMainTexture = true;
+                }
+            }
             else
             {
                 MonitorUvMovieContextSlot primarySlot = ResolvePrimarySlot(monitorData, curKey);
@@ -717,7 +733,7 @@ namespace Gallop.Live
             // ColorFade=(0,0,0,0) must still turn the authored white screen black.
             state.alpha = crossFadeRate;
             state.colorFade = colorFade;
-            state.useBaseColor = state.useMonitorCamera || !IsColorEffectivelyClear(baseColor);
+            state.useBaseColor = state.useMonitorCamera || state.useExtraContent || !IsColorEffectivelyClear(baseColor);
             state.baseColor = state.useMonitorCamera ? Color.white : state.useBaseColor ? baseColor : Color.white;
             state.blendFactor = blendFactor;
             state.filterTexScale = filterTexScale;
@@ -1141,8 +1157,9 @@ namespace Gallop.Live
             if (HasTextureProperty(material, filterTexProperty))
             {
                 Vector2 filterScale = binding.baseFilterScale * state.filterTexScale;
-                if (assignMaskTextureToFilterTex &&
-                    (!binding.hasAppliedState || binding.appliedState.filterTexture != state.filterTexture))
+                if ((assignMaskTextureToFilterTex || state.useExtraContent) &&
+                    (!binding.hasAppliedState || binding.appliedState.useExtraContent != state.useExtraContent ||
+                     binding.appliedState.filterTexture != state.filterTexture))
                     material.SetTexture(filterTexProperty, state.filterTexture);
 
                 if (!binding.hasAppliedState ||
@@ -1176,7 +1193,7 @@ namespace Gallop.Live
                 // Native SetUVAdjustInfoToShader (0x1a8b490) reads authored
                 // material dimensions; timeline size is not physical screen size.
                 Vector4 uvAdjust = new Vector4(1f, 1f, 0f, 0f);
-                if (state.useMonitorCamera && state.main.texture != null)
+                if ((state.useMonitorCamera || state.useExtraContent) && state.main.texture != null)
                 {
                     float width = material.GetFloat(monitorWidthProperty);
                     float height = material.GetFloat(monitorHeightProperty);

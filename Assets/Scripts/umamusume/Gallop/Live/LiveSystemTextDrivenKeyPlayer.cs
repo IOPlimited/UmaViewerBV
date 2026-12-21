@@ -36,7 +36,12 @@ namespace Gallop.Live
         public void Tick(float delta,Gallop.FaceDrivenKeyTarget target)
         {
             if(Animation==null||!Playing)return;
-            Time=(float)((double)Time+delta);playable.SetTime(Time);graph.Evaluate(0);
+            Sample((float)((double)Time+delta),target);
+        }
+        public void Sample(float time,Gallop.FaceDrivenKeyTarget target)
+        {
+            if(Animation==null||!Playing)return;
+            Time=time;playable.SetTime(time);graph.Evaluate(0);
             target.ApplyLiveSystemTextAnimation(Animation,nodes);
         }
         public void Stop(){Playing=false;}

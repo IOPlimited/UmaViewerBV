@@ -74,6 +74,7 @@ internal sealed class GachaPreviewAudio : IDisposable
 
     internal void SetPaused(bool value)
     {
+        if (paused == value) return;
         paused = value;
         music.SetPaused(value);
         ambience.SetPaused(value);
@@ -200,6 +201,19 @@ internal sealed class GachaPreviewAudio : IDisposable
         music.DuckVolume = jingleDucking.Volume;
     }
 
+    internal void PlayCampaignMusic(string cue, bool loop, string sheet = null) => PlayCue(music, sheet ?? cue, cue, "b", loop, 1f);
+    internal void SeekMusic(float seconds) => music.Seek(seconds);
+
+    private AudioClip CampaignVoice(string sheet, int cue) => Resolve(sheet, $"{sheet}_{cue:D4}", "v");
+
+    internal float CampaignVoiceDuration(string sheet, int cue)
+    {
+        var clip = CampaignVoice(sheet, cue);
+        return clip ? clip.length : 0f;
+    }
+
+    internal void PlayCampaignVoice(string sheet, int cue) => voice.Play(CampaignVoice(sheet, cue), false, 1f);
+
     public void PlayVoice(int card)
     {
         var sheet = VoiceSheet(card);
@@ -208,35 +222,61 @@ internal sealed class GachaPreviewAudio : IDisposable
 
     public void StopVoice() => voice.Stop();
 
+    internal void PlayTrainingSound(string sheet, string cue, int? selector = null, bool required = false)
+    {
+        string key = sheet + "/" + cue;
+        if (!selector.HasValue)
+        {
+            // A declared main training cue must decode before playback.
+            var sound = Resolve(sheet, cue, "s");
+            if (required && !sound)
+                throw new InvalidDataException($"Training audio unavailable: {BankPath("s", sheet)}/{cue}");
+            GetEffect(key).Play(sound, false, 1f);
+            return;
+        }
+        string clipKey = key + "/Training_Selector/" + selector.Value;
+        if (!clips.TryGetValue(clipKey, out var clip))
+        {
+            var index = UmaViewerMain.Instance.AbList;
+            string path = BankPath("s", sheet);
+            using var acb = OpenBank(index[path + ".acb"]);
+            clip = DecodeParallelEffect(acb, cue, index[path + ".awb"].FilePath, selector.Value);
+            clips.Add(clipKey, clip);
+        }
+        GetEffect(key).Play(clip, false, 1f);
+    }
+
     public void PlayEffect(string cue)
     {
         var channel = GetEffect(cue);
         channel.Play(Resolve(CommonEffects, cue, "s"), false, 1f);
     }
 
-    public void PlayCharacterNameEffect(int rarity)
+    public void PlayCharacterNameEffect(int rarity) => PlayParallelEffect(CommonEffects, $"snd_sfx_gacha_{3 + rarity:D3}");
+
+    internal void PlayParallelEffect(string sheet, string cue)
     {
-        var cue = $"snd_sfx_gacha_{3 + rarity:D3}";
-        var key = $"{CommonEffects}/{cue}";
+        var key = $"{sheet}/{cue}";
         if (!clips.TryGetValue(key, out var clip))
         {
             try
             {
-                var entry = UmaViewerMain.Instance.AbList[BankPath("s", CommonEffects) + ".acb"];
+                var entry = UmaViewerMain.Instance.AbList[BankPath("s", sheet) + ".acb"];
                 using var stream = OpenBank(entry);
-                clip = DecodeCharacterNameEffect(stream, cue);
+                clip = DecodeParallelEffect(stream, cue);
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Gacha name effect {key}: {exception.Message}");
-                clip = Decode(BankPath("s", CommonEffects), cue);
+                Debug.LogWarning($"Parallel effect {key}: {exception.Message}");
+                GetEffect(cue).Play(Resolve(sheet, cue, "s"), false, 1f);
+                return;
             }
             clips.Add(key, clip);
         }
         GetEffect(cue).Play(clip, false, 1f);
     }
 
-    private static AudioClip DecodeCharacterNameEffect(Stream stream, string cue)
+    internal static List<(int Delay, int WaveId)> ReadParallelNotes(Stream stream, string cue, bool streaming, int? trainingSelector = null)
     {
         const ushort WaitMilliseconds = 2001, NoteOn = 2000;
         var header = new UtfTable(stream, 0);
@@ -280,10 +320,23 @@ internal sealed class GachaPreviewAudio : IDisposable
         if (Field<byte>(sequences, sequence, "Type") != 0)
             throw new InvalidDataException($"Expected parallel tracks for {cue}.");
         var indices = ReadData(Field<VLData>(sequences, sequence, "TrackIndex"));
+        var trackCommands = trainingSelector.HasValue ? Table("TrackCommandTable") : null;
+        var strings = trainingSelector.HasValue ? Table("StringValueTable") : null;
         var notes = new List<(int Delay, int WaveId)>();
         for (int index = 0; index < indices.Length; index += 2)
         {
             int track = BinaryPrimitives.ReadUInt16BigEndian(indices.AsSpan(index));
+            if (trainingSelector.HasValue)
+            {
+                int command = Field<ushort>(tracks, track, "CommandIndex");
+                var condition = ReadData(Field<VLData>(trackCommands, command, "Command"));
+                // CRI track opcode 100 carries two big-endian StringValueTable indices.
+                if (condition.Length != 7 || BinaryPrimitives.ReadUInt16BigEndian(condition) != 100 || condition[2] != 4 ||
+                    Field<string>(strings, BinaryPrimitives.ReadUInt16BigEndian(condition.AsSpan(3)), "StringValue") != "Training_Selector")
+                    throw new InvalidDataException($"Unexpected training selector for {cue} track {track}.");
+                if (Field<string>(strings, BinaryPrimitives.ReadUInt16BigEndian(condition.AsSpan(5)), "StringValue") != trainingSelector.Value.ToString())
+                    continue;
+            }
             int eventIndex = Field<ushort>(tracks, track, "EventIndex");
             var commands = ReadData(Field<VLData>(events, eventIndex, "Command"));
             int delay = 0;
@@ -302,14 +355,19 @@ internal sealed class GachaPreviewAudio : IDisposable
                 if (reference.Length != 4 || BinaryPrimitives.ReadUInt16BigEndian(reference) != 1)
                     throw new InvalidDataException($"Expected a single waveform for {cue} track {track}.");
                 int wave = BinaryPrimitives.ReadUInt16BigEndian(reference.AsSpan(2));
-                notes.Add((delay, Field<ushort>(waves, wave, "MemoryAwbId")));
+                notes.Add((delay, Field<ushort>(waves, wave, streaming ? "StreamAwbId" : "MemoryAwbId")));
             }
         }
         if (notes.Count == 0)
             throw new InvalidDataException($"No waveform notes in {cue}.");
+        return notes;
+    }
 
-        using var acb = new AcbReader(stream);
-        using var bank = acb.GetAwb();
+    internal static AudioClip DecodeParallelEffect(Stream stream, string cue, string externalBank = null, int? trainingSelector = null)
+    {
+        var notes = ReadParallelNotes(stream, cue, externalBank != null, trainingSelector);
+        using var acb = externalBank == null ? new AcbReader(stream) : null;
+        using var bank = externalBank == null ? acb.GetAwb() : new AwbReader(File.OpenRead(externalBank));
         var decoded = new Dictionary<int, float[]>();
         int rate = 0, channels = 0, total = 0;
         foreach (var note in notes)
@@ -337,6 +395,69 @@ internal sealed class GachaPreviewAudio : IDisposable
         return CreateClip(cue, mixed, rate, channels);
     }
 
+    private readonly Dictionary<string, int> trainingKeyFrames = new Dictionary<string, int>();
+
+    internal void ApplyTraining(SoundKey key, Gallop.StoryTimelineTypes.SerializableContext context, bool skipSe,
+        GachaPreviewAudio groupAmbience, Gallop.StoryTrainingMotions motions)
+    {
+        var se = key._seData;
+        if (!skipSe && se?._enable == true && se._play && !string.IsNullOrEmpty(se._id))
+        {
+            string sheet = "snd_sfx_" + se._sheetName;
+            string cue = se._id;
+            if (motions.IsSet)
+                cue = motions.SetCue(key);
+            else if (key._seCharaLinkSettings?._enable == true && key._seCharaTypeData?._enabledCharaType == true)
+            {
+                int slot = key._seCharaLinkSettings._charaTimelineIndex;
+                int id = context.CharaIdList[slot];
+                int type = UmaDatabaseController.Instance.ReadTrainingVariation(id, context.CommandId, slot);
+                cue += $"_{type:D2}";
+            }
+            // AtomSourceEx rejects an unknown cue before starting playback.
+            // Preserve the lookup and warning, but only seek a started effect.
+            var clip = cue == null ? null : Resolve(sheet, cue, "s");
+            if (clip)
+            {
+                string name = sheet + "/" + cue;
+                GetEffect(name).Play(clip, false, 1f);
+                trainingKeyFrames[name] = key._frame;
+            }
+        }
+
+        var env = key._envData;
+        if (env?._enable != true || !env._play || string.IsNullOrEmpty(env._id)) return;
+        (groupAmbience ?? this).PlayTrainingAmbience(env, key._frame);
+    }
+
+    private void PlayTrainingAmbience(Sound env, int frame)
+    {
+        // The L'Arc ambience sheets link to one or more waves in atmos_common.
+        foreach (var layer in Gallop.StoryEnvironmentCue.Resolve(env._sheetName, env._id))
+        {
+            string name = layer.Sheet + "/wave/" + layer.Wave;
+            if (effects.TryGetValue(name, out var playing) && playing.IsPlaying) continue;
+            if (!clips.TryGetValue(name, out var clip))
+            {
+                var entry = UmaViewerMain.Instance.AbList[BankPath("s", layer.Sheet) + ".awb"];
+                using var bank = new AwbReader(OpenBank(entry));
+                clips[name] = clip = DecodeWave(bank, layer.Wave, name, null);
+            }
+            trainingKeyFrames[name] = frame;
+            GetEffect(name).Play(clip, env._loop, layer.Volume);
+        }
+    }
+
+    internal void SeekTrainingKeys(float seconds, float fps)
+    {
+        foreach (var pair in trainingKeyFrames)
+        {
+            var channel = effects[pair.Key];
+            float time = seconds - pair.Value / fps;
+            channel.SeekTraining(time);
+        }
+    }
+
     public void Apply(SoundKey key, bool seeking)
     {
         Apply(key._bgmData, music, "b", "", seeking);
@@ -358,6 +479,13 @@ internal sealed class GachaPreviewAudio : IDisposable
         cardJingle.Tick(deltaTime);
         foreach (var effect in effects.Values)
             effect.Tick(deltaTime);
+    }
+
+    internal void SeekEffect(string cue, float seconds, bool training = false)
+    {
+        if (!effects.TryGetValue(cue, out var channel)) return;
+        if (training) channel.SeekTraining(seconds);
+        else channel.Seek(seconds);
     }
 
     internal void Synchronize()
@@ -391,6 +519,9 @@ internal sealed class GachaPreviewAudio : IDisposable
             var sheet = key._sheetName;
             if (string.IsNullOrEmpty(sheet) || sheet == "gacha_000")
                 sheet = fallbackSheet;
+            else if (folder == "s" && (sheet.StartsWith("training_", StringComparison.Ordinal) ||
+                sheet.StartsWith("trainingcut_", StringComparison.Ordinal)))
+                sheet = "snd_sfx_" + sheet;
             float volume = key._isVolume ? key._volume : 1f;
             PlayCue(channel, sheet, key._id, folder, key._loop,
                 key._fadeDurationMilliseconds > 0 && key._isVolume ? 0f : volume);
@@ -449,9 +580,47 @@ internal sealed class GachaPreviewAudio : IDisposable
         return clip;
     }
 
-    private Stream OpenBank(UmaDatabaseEntry entry) => File.OpenRead(entry.FilePath);
+    private static Stream OpenBank(UmaDatabaseEntry entry) => File.OpenRead(entry.FilePath);
 
-    private AudioClip Decode(string path, string cue, Action<AudioClip> saveIntro = null)
+    private static (int waveId, bool streaming) ResolveCueWave(Stream stream, string path, string cue)
+    {
+        if (!LiveVoiceCueResolver.TryResolveCueId(stream, cue, out int cueId, out string error))
+            throw new InvalidDataException("Cue " + path + "/" + cue + ": " + error);
+        stream.Position = 0;
+        if (!LiveVoiceCueResolver.TryResolveWaveId(stream, cueId, out int waveId, out bool streaming, out error))
+            throw new InvalidDataException("Cue waveform " + path + "/" + cue + ": " + error);
+        return (waveId, streaming);
+    }
+
+    internal static bool TrainingCueStreams(string path, string cue)
+    {
+        using var stream = OpenBank(UmaViewerMain.Instance.AbList[path + ".acb"]);
+        return ResolveCueWave(stream, path, cue).streaming;
+    }
+
+    internal static bool CueLoops(string path, string cue)
+    {
+        var index = UmaViewerMain.Instance.AbList;
+        if (!index.TryGetValue(path + ".acb", out var entry))
+            throw new FileNotFoundException("CueSheet is not indexed: " + path);
+        using var stream = OpenBank(entry);
+        var (waveId, streaming) = ResolveCueWave(stream, path, cue);
+        if (streaming)
+        {
+            if (!index.TryGetValue(path + ".awb", out var external))
+                throw new FileNotFoundException("Streaming AWB is not indexed: " + path);
+            using var bank = new AwbReader(OpenBank(external));
+            using var wave = new UmaWaveStream(bank, waveId);
+            return wave.Info.LoopEnabled;
+        }
+        stream.Position = 0;
+        using var acb = new AcbReader(stream);
+        using var memoryBank = acb.GetAwb();
+        using var memoryWave = new UmaWaveStream(memoryBank, waveId);
+        return memoryWave.Info.LoopEnabled;
+    }
+
+    internal static AudioClip Decode(string path, string cue, Action<AudioClip> saveIntro = null)
     {
         var index = UmaViewerMain.Instance.AbList;
         if (!index.TryGetValue(path + ".acb", out var acbEntry))
@@ -507,32 +676,37 @@ internal sealed class GachaPreviewAudio : IDisposable
 
     private static AudioClip FindWave(AcbReader acb, AwbReader bank, string cue, bool embedded, Action<AudioClip> saveIntro)
     {
+        var ids = acb.FindWaveIds(cue, embedded);
         foreach (var wave in bank.Waves)
-        {
-            string names = acb.GetWaveName(wave.WaveId, -1, embedded);
-            foreach (var name in names.Split(';'))
-                if (string.Equals(name.Trim(), cue, StringComparison.OrdinalIgnoreCase))
-                    return DecodeWave(bank, wave.WaveId, cue, saveIntro);
-        }
+            if (ids.Contains(wave.WaveId))
+                return DecodeWave(bank, wave.WaveId, cue, saveIntro);
         return null;
     }
 
-    private static AudioClip DecodeWave(AwbReader bank, int waveId, string cue, Action<AudioClip> saveIntro)
+    internal static AudioClip DecodeWave(AwbReader bank, int waveId, string cue, Action<AudioClip> saveIntro, float gain = 1f, int delayMs = 0)
     {
         var samples = ReadWave(bank, waveId, out int rate, out int channels, out var info);
+        if (gain != 1f)
+            for (int sample = 0; sample < samples.Length; sample++) samples[sample] *= gain;
         if (saveIntro != null && info.LoopEnabled)
         {
             int start = info.LoopStartSample, end = info.LoopEndSample;
             if (start < 0 || end <= start || end > samples.Length / channels)
                 throw new InvalidDataException($"Invalid HCA loop {start}..{end} for {cue}.");
-            if (start > 0)
-                saveIntro(CreateClip(cue + " intro", new ArraySegment<float>(samples, 0, start * channels).ToArray(), rate, channels));
+            // The sequence wait belongs to the first pass, outside the HCA loop.
+            int delay = checked((int)((long)delayMs * rate / 1000));
+            if (start > 0 || delay > 0)
+            {
+                var intro = new float[checked((delay + start) * channels)];
+                Array.Copy(samples, 0, intro, delay * channels, start * channels);
+                saveIntro(CreateClip(cue + " intro", intro, rate, channels));
+            }
             samples = new ArraySegment<float>(samples, start * channels, (end - start) * channels).ToArray();
         }
         return CreateClip(cue, samples, rate, channels);
     }
 
-    private static float[] ReadWave(AwbReader bank, int waveId, out int rate, out int channels, out ClHcaSharp.HcaInfo info)
+    internal static float[] ReadWave(AwbReader bank, int waveId, out int rate, out int channels, out ClHcaSharp.HcaInfo info)
     {
         using (var wave = new UmaWaveStream(bank, waveId))
         {
@@ -555,7 +729,7 @@ internal sealed class GachaPreviewAudio : IDisposable
         }
     }
 
-    private static AudioClip CreateClip(string cue, float[] samples, int rate, int channels)
+    internal static AudioClip CreateClip(string cue, float[] samples, int rate, int channels)
     {
         var clip = AudioClip.Create(cue, samples.Length / channels, channels, rate, false);
         clip.SetData(samples, 0);
@@ -601,11 +775,16 @@ internal sealed class GachaPreviewAudio : IDisposable
         private float startVolume;
         private float targetVolume;
         private float fadeTime;
+        private int fadeCurve;
+        public bool IsFading => fadeTime > 0f;
+        public float Volume => volume;
         private float elapsed;
         private bool stopAfterFade;
         private float volume = 1f;
         private float duckVolume = 1f;
+        private float paramVolume = 1f;
         private double playbackTime;
+        private float playbackRate = 1f;
         private bool paused;
         public bool IsPlaying { get; private set; }
         private AudioClip savedClip;
@@ -630,17 +809,26 @@ internal sealed class GachaPreviewAudio : IDisposable
             introClip = state.introClip;
             Source.clip = state.savedClip;
             Source.loop = state.savedLoop;
+            duckVolume = state.duckVolume;
+            paramVolume = state.paramVolume;
+            playbackTime = state.playbackTime;
+            IsPlaying = state.IsPlaying;
+            CopyFadeState(state);
+            Synchronize();
+        }
+
+        // A delayed note joins the current cue envelope without inheriting
+        // the other channel's clip, per-track gain, or playback position.
+        internal void CopyFadeState(Channel state)
+        {
             startVolume = state.startVolume;
             targetVolume = state.targetVolume;
             fadeTime = state.fadeTime;
+            fadeCurve = state.fadeCurve;
             elapsed = state.elapsed;
             stopAfterFade = state.stopAfterFade;
             volume = state.volume;
-            duckVolume = state.duckVolume;
-            playbackTime = state.playbackTime;
-            IsPlaying = state.IsPlaying;
             ApplyVolume();
-            Synchronize();
         }
 
         public float DuckVolume
@@ -654,8 +842,35 @@ internal sealed class GachaPreviewAudio : IDisposable
 
         private void ApplyVolume()
         {
-            Source.volume = volume * duckVolume;
+            Source.volume = volume * duckVolume * paramVolume;
             if (introSource) introSource.volume = Source.volume;
+        }
+
+        internal float ParamVolume
+        {
+            set
+            {
+                float next = Mathf.Clamp01(value);
+                if (paramVolume == next) return;
+                paramVolume = next;
+                ApplyVolume();
+            }
+        }
+
+        public void SetPan(float pan)
+        {
+            Source.panStereo = pan;
+            if (introSource) introSource.panStereo = pan;
+        }
+
+        internal void SetRate(float rate)
+        {
+            if (playbackRate == rate) return;
+            Source.pitch = rate;
+            playbackRate = Source.pitch;
+            if (introSource) introSource.pitch = playbackRate;
+            if (!paused && IsPlaying && introClip && playbackTime < IntroDuration && introSource.isPlaying)
+                Source.SetScheduledStartTime(AudioSettings.dspTime + (introClip.samples - introSource.timeSamples) / (introClip.frequency * (double)playbackRate));
         }
 
         public Channel(AudioSource source, AudioSource introSource = null)
@@ -675,7 +890,7 @@ internal sealed class GachaPreviewAudio : IDisposable
             Source.timeSamples = 0;
             double start = AudioSettings.dspTime + 0.02;
             introSource.PlayScheduled(start);
-            Source.PlayScheduled(start + (double)(introClip.samples - sample) / introClip.frequency);
+            Source.PlayScheduled(start + (double)(introClip.samples - sample) / (introClip.frequency * playbackRate));
         }
 
         public void Play(AudioClip clip, bool loop, float volume, AudioClip intro = null)
@@ -706,6 +921,28 @@ internal sealed class GachaPreviewAudio : IDisposable
             IsPlaying = false;
             playbackTime = 0;
             Source.Stop();
+        }
+
+        // A completed one-shot still owns its clip. Rewinding an already
+        // dispatched training key into its range must restart that channel.
+        internal void SeekTraining(double seconds)
+        {
+            var clip = Source.clip;
+            if (!clip || seconds < 0 || !Source.loop && seconds >= (double)clip.samples / clip.frequency)
+            {
+                Stop();
+                return;
+            }
+            IsPlaying = true;
+            Seek(seconds);
+        }
+
+        internal void Seek(double seconds)
+        {
+            playbackTime = Math.Max(0, seconds);
+            if (introSource) introSource.Stop();
+            Source.Stop();
+            Synchronize();
         }
 
         public void Synchronize()
@@ -765,8 +1002,9 @@ internal sealed class GachaPreviewAudio : IDisposable
             }
         }
 
-        public void Fade(float volume, int milliseconds, bool stop)
+        public void Fade(float volume, int milliseconds, bool stop, int curve = 0)
         {
+            fadeCurve = curve;
             startVolume = this.volume;
             targetVolume = Mathf.Clamp01(volume);
             fadeTime = milliseconds / 1000f;
@@ -780,18 +1018,20 @@ internal sealed class GachaPreviewAudio : IDisposable
         {
             if (IsPlaying && Source.clip)
             {
-                playbackTime += deltaTime;
+                playbackTime += deltaTime * playbackRate;
                 if (!Source.loop && playbackTime >= (double)Source.clip.samples / Source.clip.frequency)
                     Stop();
             }
             if (fadeTime <= 0f)
                 return;
             elapsed += deltaTime;
-            volume = Mathf.Lerp(startVolume, targetVolume, elapsed / fadeTime);
+            volume = Mathf.Lerp(startVolume, targetVolume, FadeProgress(elapsed / fadeTime, fadeCurve));
             ApplyVolume();
             if (elapsed >= fadeTime)
                 CompleteFade();
         }
+
+        private static float FadeProgress(float progress, int curve) => Cute.Cri.FaderCore.EvaluateCurve(progress, curve);
 
         private void CompleteFade()
         {

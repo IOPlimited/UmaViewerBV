@@ -69,15 +69,7 @@ namespace Gallop.Live.Cutt
             // This loaded-model bridge excludes native dress/loading lifecycle.
             _liveCharaHeightValue = ResolveLoadedCharacterHeight(umaContainer.CharaData, umaContainer.IsMob);
             LiveTimelineControl.UpdateCharactorLocator(this);
-            Bones = umaContainer.LiveModelIK!=null?umaContainer.LiveModelIK.NodeCache:new Dictionary<string, Transform>();
-
-            foreach (Transform bone in umaContainer.GetComponentsInChildren<Transform>(true))
-            {
-                if (!Bones.ContainsKey(bone.name))
-                {
-                    Bones.Add(bone.name, bone);
-                }
-            }
+            Bones = CharacterRig.Index(umaContainer.transform, umaContainer.LiveModelIK?.NodeCache);
 
             InitializeEmissiveModels(umaContainer);
 
@@ -142,26 +134,13 @@ namespace Gallop.Live.Cutt
             HeadHeght = _targetHead != null ? _targetHead.position.y : 0f;
             ChestHeght = _targetChest != null ? _targetChest.position.y : 0f;
             WaistHeght = _targetWaist != null ? _targetWaist.position.y : 0f;
-            if (TryGetLoadedHipOffsetY(holder, out float hipOffset))
+            if (CharacterRig.TryGetLoadedHipOffsetY(holder, out float hipOffset))
             {
                 float delta = LiveTimelineControl.MonitorFloat32(hipOffset * UmaContainer.BodyScale);
                 HeadHeght = LiveTimelineControl.MonitorFloat32(HeadHeght + delta);
                 ChestHeght = LiveTimelineControl.MonitorFloat32(ChestHeght + delta);
                 WaistHeght = LiveTimelineControl.MonitorFloat32(WaistHeght + delta);
             }
-        }
-
-        internal static bool TryGetLoadedHipOffsetY(Gallop.AssetHolder holder, out float value)
-        {
-            value = 0f;
-            if (holder == null || holder._assetTableValue?.list == null) return false;
-            foreach (var item in holder._assetTableValue.list)
-            {
-                if (item == null || item.Key != "root_offset_ty_value") continue;
-                value = item.Value;
-                return true;
-            }
-            return false;
         }
 
         internal static Vector3 NativeHeadTarget(Vector3 position, Vector3 up, float ratio)

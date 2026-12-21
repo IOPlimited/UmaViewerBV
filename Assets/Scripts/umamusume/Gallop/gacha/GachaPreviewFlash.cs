@@ -134,6 +134,11 @@ internal sealed class GachaPreviewFlash : IDisposable
             PlayComment("in");
         else if (state.Name)
             PlayName();
+        // PlayComment starts with zero alpha. Restore the envelope before
+        // evaluating the meshes so a paused seek shows the target frame.
+        commentPhaseTime = state.PhaseTime;
+        commentExiting = state.Exiting;
+        UpdateCommentText((float)commentPhaseTime);
         if (active != null && state.Motions != null)
         {
             active.Root.Clock.CurrentTime = state.RootTime;
@@ -151,9 +156,7 @@ internal sealed class GachaPreviewFlash : IDisposable
             }
         }
         elapsedTime = state.Elapsed;
-        commentPhaseTime = state.PhaseTime;
         nameEffectTime = state.NameTime;
-        commentExiting = state.Exiting;
         commentExitSampled = state.ExitSampled;
         heldCommentFade = state.Fade;
         if (commentCanvas)
@@ -167,7 +170,6 @@ internal sealed class GachaPreviewFlash : IDisposable
             commentAnimator.Update(0f);
             commentAnimator.speed = 0f;
         }
-        UpdateCommentText((float)commentPhaseTime);
         RestoreParticles(commentParticles, state.CommentParticles);
         RestoreParticles(nameEffectParticles, state.NameParticles);
         for (int index = 0; index < commentParticles.Length; index++)
@@ -243,7 +245,7 @@ internal sealed class GachaPreviewFlash : IDisposable
             namePlate?.SetText(cardTitle, "TXT_txt_chara_costume00", true, null);
             if (namePlate != null && nameEffect)
             {
-                nameEffectCanvas = CreateEffectCanvas(nameEffect, "Gacha name effect");
+                nameEffectCanvas = CreateEffectCanvas(camera, nameEffect, "Gacha name effect");
                 nameEffectParticlesRoot = nameEffectCanvas.GetComponentsInChildren<Transform>(true)
                     .FirstOrDefault(node => node.name == "pfb_uieff_gacha_chara_complete00");
                 if (nameEffectMaterial)
@@ -271,7 +273,7 @@ internal sealed class GachaPreviewFlash : IDisposable
                     .Where(node => node.Plane != null && node.Transform.name == "PLN_dum_comment00").ToArray();
             if (commentEffect && commentEffectLocator != null)
             {
-                commentCanvas = CreateEffectCanvas(commentEffect, "Gacha comment effect");
+                commentCanvas = CreateEffectCanvas(camera, commentEffect, "Gacha comment effect");
                 commentParticles = commentCanvas.GetComponentsInChildren<ParticleSystem>(true);
                 commentEmitterActive = new bool[commentParticles.Length];
                 horseshoes = Array.Find(commentParticles, particle => particle.name == "horseshoe_w00_add");
@@ -333,6 +335,7 @@ internal sealed class GachaPreviewFlash : IDisposable
             cardBackgroundCamera = new GameObject("Gacha card background camera").AddComponent<Camera>();
             cardBackgroundCamera.transform.SetParent(camera.transform, false);
             cardBackgroundCamera.CopyFrom(camera);
+            cardBackgroundCamera.targetTexture = null;
             cardBackgroundCamera.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             cardBackgroundCamera.cullingMask = 1 << CardBackgroundLayer;
             var settings = cardBackgroundCamera.GetUniversalAdditionalCameraData();
@@ -349,7 +352,7 @@ internal sealed class GachaPreviewFlash : IDisposable
         }
     }
 
-    private Canvas CreateEffectCanvas(GameObject prefab, string name)
+    internal static Canvas CreateEffectCanvas(Camera camera, GameObject prefab, string name)
     {
         var canvas = new GameObject(name, typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
         var rect = (RectTransform)canvas.transform;
@@ -368,7 +371,7 @@ internal sealed class GachaPreviewFlash : IDisposable
         return canvas;
     }
 
-    private static void PrepareCharacterParticles(ParticleSystem[] particles)
+    internal static void PrepareCharacterParticles(ParticleSystem[] particles)
     {
         foreach (var particle in particles)
         {
@@ -564,6 +567,14 @@ internal sealed class GachaPreviewFlash : IDisposable
                     else if (deltaTime > 0f)
                         particle.Simulate(deltaTime, false, false, false);
         }
+    }
+
+    // The comment animation drives the cut clock and transition even when
+    // subtitles are hidden. Suppress only its two text planes.
+    internal void SetCommentVisible(bool visible)
+    {
+        foreach (var node in commentText)
+            node.Plane.Renderer.forceRenderingOff = !visible;
     }
 
     private void UpdateCommentText(float elapsed)

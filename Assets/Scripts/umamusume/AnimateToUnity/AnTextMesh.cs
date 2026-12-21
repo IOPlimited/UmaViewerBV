@@ -55,6 +55,15 @@ namespace AnimateToUnity
         void OnFontTextureRebuilt(Font font)
         {if(Main!=null&&Main.font==font)foreach(var material in materials)material.mainTexture=font.material.mainTexture;}
         public void SetText(string text){foreach(var mesh in meshes)mesh.text=text;}
+        public void SetOutline(Color color,float offset)
+        {
+            foreach(var mesh in meshes)
+                if(mesh.name.StartsWith("outline",StringComparison.Ordinal))
+                {
+                    mesh.color=color;
+                    mesh.transform.localPosition=mesh.transform.localPosition.normalized*offset;
+                }
+        }
         public void BindGradation(Transform motion)
         {
             if(string.IsNullOrEmpty(Parameter._gradationStartObjectName)||string.IsNullOrEmpty(Parameter._gradationEndObjectName))return;

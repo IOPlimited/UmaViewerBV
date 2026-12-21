@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Gallop.CutIn.Cutt;
+using ClothCategory = Gallop.CySpringDataContainer.Category;
 using Gallop.Live;
 using UnityEngine;
 using static Gallop.CutIn.Cutt.CutInTimelineWorkSheet;
@@ -153,7 +154,7 @@ internal sealed class GachaCutInLoader : IDisposable
     private void LoadFixedCast(Transform root)
     {
         var database = UmaDatabaseController.Instance;
-        var actors = new Dictionary<(int Character, string Costume, string Head), UmaContainerCharacter>();
+        var actors = new Dictionary<(int Character, string Costume, string Head, ClothCategory Category), UmaContainerCharacter>();
         foreach (var cut in cuts.Where(cut => cut.Unique))
         {
             var draw = draws[cut.ResultIndex];
@@ -180,14 +181,14 @@ internal sealed class GachaCutInLoader : IDisposable
                     : track._selectHeadId;
                 if (slot == cut.ActorSlot && draw.Character.Id == character.Id &&
                     draw.Actor.LiveMasterDressId == track._selectClothId &&
-                    draw.Actor.LiveHeadModelSubId == head)
+                    draw.Actor.LiveHeadModelSubId == head && draw.Actor.CutInClothCategory == track.ClothOverride)
                     continue;
 
                 string costume = LiveFormationLoader.CostumeForDress(dress, character, database);
-                var key = (character.Id, costume, head.ToString("D2"));
+                var key = (character.Id, costume, head.ToString("D2"), track.ClothOverride);
                 if (!actors.TryGetValue(key, out var actor) || cut.FixedCast.ContainsValue(actor))
                 {
-                    actor = CreateActor(character, costume, key.Item3, root, track._selectClothId);
+                    actor = CreateActor(character, costume, key.Item3, root, track._selectClothId, track.ClothOverride);
                     actors[key] = actor;
                 }
                 cut.FixedCast.Add(slot, actor);
@@ -404,11 +405,25 @@ internal sealed class GachaCutInLoader : IDisposable
         new GachaPreviewFlash(camera, result.Flash, result.Art, result.NameTexture, result.Title, result.Rarity,
             photoCamera, LoadFlashPrefab);
 
-    private static UmaContainerCharacter CreateActor(CharaEntry entry, string costume, string head, Transform root, int dressId = 0)
+    private static UmaContainerCharacter CreateActor(CharaEntry entry, string costume, string head, Transform root,
+        int dressId = 0, ClothCategory category = ClothCategory.Invalid, CharacterKeys trainingTrack = null, GameObject attachment = null)
     {
-        var model = UmaViewerBuilder.Instance.CreateGachaCharacter(entry, costume, head, root);
+        // SingleModeTrainingCutInHelper.OnTimelineGetCharacterByIndex (0x539B108).
+        // The worksheet owns the bib even when a different model fills the slot.
+        (int Number, int Color, int Font, int Frame)? bib = null;
+        if (trainingTrack != null && costume.StartsWith("0001_", StringComparison.Ordinal))
+            bib = trainingTrack._isOverrideZekkenByTimeline
+                ? (trainingTrack._zekkenNo, trainingTrack._zekkenColor, trainingTrack._zekkenFontColor, trainingTrack._frameColor)
+                : (1, 0, 1, 0);
+        var build = trainingTrack == null ? CharacterBuild.CutIn(category) : CharacterBuild.TrainingCutIn(category, bib, attachment);
+        var model = UmaViewerBuilder.Instance.CreatePlaybackCharacter(entry, costume, head, root, build);
+        return ConfigureActor(model, dressId);
+    }
+
+    private static UmaContainerCharacter ConfigureActor(UmaContainerCharacter model, int dressId)
+    {
         if (!model.UmaAnimator || !model.Body || !model.FaceDrivenKeyTarget)
-            throw new InvalidOperationException($"Gacha model unavailable: {entry.Id}/{costume}");
+            throw new InvalidOperationException($"CutIn model unavailable: {model.CharaEntry.Id}/{dressId}");
         model.UmaAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         model.UmaAnimator.speed = 0f;
         model.UmaAnimator.enabled = false;
@@ -427,16 +442,125 @@ internal sealed class GachaCutInLoader : IDisposable
         return model;
     }
 
+    internal void LoadStoryCut(string path, Gallop.StoryTimelineTypes.SerializableContext context, Transform root, int? worksheet,
+        LiveCharacterLoadData model = null, IReadOnlyDictionary<int, LiveCharacterLoadData> trainingModels = null,
+        bool hasTrainingStage = false, bool trainingPreview = false, GameObject[] attachments = null, int[] setMembers = null)
+    {
+        UmaAssetManager.LoadTracked(bundleLoads, () =>
+        {
+            var cut = LoadCut(Path.GetFileName(path), Cast.Story, sourcePath: path, worksheet: worksheet,
+                hasTrainingStage: hasTrainingStage, trainingPreview: trainingPreview);
+            // Restrict the per-frame depth pass to helpers with UpdateCharacterDepthOrder.
+            cut.SortCastByDepth = path.StartsWith("cutt/cutin/set/", StringComparison.Ordinal) ||
+                path.StartsWith("cutt/cutin/training/", StringComparison.Ordinal) ||
+                (path.StartsWith("cutt/cutin/campaign/", StringComparison.Ordinal) && cut.Sheet._characterList.Length > 1) ||
+                path.StartsWith("cutt/cutin/skill/", StringComparison.Ordinal);
+            cuts.Add(cut);
+            var database = UmaDatabaseController.Instance;
+            for (int slot = 0; slot < cut.Sheet._characterList.Length; slot++)
+            {
+                var track = cut.Sheet._characterList[slot]._characterKeys;
+                if (trainingPreview ? !Gallop.StoryTrainingMotions.HasActor(cut.Sheet._characterList[slot]) :
+                    !Keys(track).Any(key => key._visible)) continue;
+                bool mob = worksheet.HasValue && track._characterType == 5;
+                bool fixedCast = track._characterType == 3 || mob || (!worksheet.HasValue && track._characterType == 4);
+                int member = setMembers != null ? setMembers[slot] : worksheet.HasValue ? Gallop.StoryTrainingMotions.Member(context, track) : track._charaIndex;
+                int id = fixedCast ? track._selectCharaId : context.CharaIdList?.ElementAtOrDefault(member) ?? 0;
+                int dressId = fixedCast ? track._selectClothId : context.OverrideDressIdList?.ElementAtOrDefault(member) ?? 0;
+                var replacement = !fixedCast && member == 0 ? model : null;
+                if (trainingModels != null) trainingModels.TryGetValue(member, out replacement);
+                if (replacement != null)
+                {
+                    cut.FixedCast.Add(slot, CreateActor(replacement.CharaEntry, replacement.CostumeId, replacement.HeadCostumeId,
+                        root, replacement.MasterDressId, track.ClothOverride, trainingPreview ? track : null, attachments?[slot]));
+                    continue;
+                }
+                var character = mob ? UmaViewerBuilder.Instance.ResolveStoryLiveCharacter(id, true) :
+                    UmaViewerMain.Instance.Characters.FirstOrDefault(item => item.Id == id);
+                var dress = database.ReadDressData(dressId);
+                if (character == null || dress == null) continue;
+                int head = fixedCast ? track._selectHeadId : context.HeadIdList?._headIdList?.ElementAtOrDefault(member) ?? 0;
+                if (head == 0 && track._isUseDressDataHeadModelSubId) head = Convert.ToInt32(dress["head_sub_id"]);
+                cut.FixedCast.Add(slot, CreateActor(character, LiveFormationLoader.CostumeForDress(dress, character, database),
+                    head.ToString("D2"), root, dressId, track.ClothOverride, trainingPreview ? track : null, attachments?[slot]));
+            }
+            if (trainingPreview && cut.Sheet.AudienceModelList != null)
+                for (int i = 0; i < cut.Sheet.AudienceModelList.Length; ++i)
+                    LoadAudience(cut, i, root, context.Season);
+            LoadMiniCast(root);
+        });
+    }
+
+    private static (Gallop.StoryTimelineTypes.StoryTimelineCharaTrackData Appearance, string Costume)
+        AudienceAppearance(AudienceModelKeys keys, int season)
+    {
+        var database = UmaDatabaseController.Instance;
+        var appearance = new Gallop.StoryTimelineTypes.StoryTimelineCharaTrackData {
+            CharaId = 900, DressId = keys.Dress(season), FaceKindId = keys._faceKindId,
+            HairKindId = keys._hairKindId, SkinType = keys._skinType, BodySize = keys._bodySize,
+            BustType = keys._bustType
+        };
+        var costume = LiveFormationLoader.CostumeForDress(database.ReadDressData(appearance.DressId), null, database);
+        return (appearance, costume);
+    }
+
+    internal static IEnumerable<string> AudiencePaths(CutInTimelineWorkSheet sheet, int season)
+    {
+        foreach (var group in sheet.AudienceModelList ?? Array.Empty<AudienceModel>())
+        {
+            if (!Keys(group.CharacterKeys).Any(k => k.IsVisible)) continue;
+            var (appearance, costume) = AudienceAppearance(group.CharacterKeys, season);
+            foreach (string path in new UmaViewerBuilder.AudienceAssets(appearance, costume).Paths) yield return path;
+        }
+    }
+
+    // Audience slots have their own motion/visibility and palettes, independent
+    // of the selectable cast. Keep the asset's character list and indices intact.
+    private static void LoadAudience(Cut cut, int index, Transform root, int season)
+    {
+        var group = cut.Sheet.AudienceModelList[index];
+        var keys = group.CharacterKeys;
+        if (!Keys(keys).Any(k => k.IsVisible)) return;
+        var database = UmaDatabaseController.Instance;
+        var palettes = Keys(group.CharacterColorKeys);
+        var track = new CharacterTrack {
+            _characterKeys = new CharacterKeys {
+                _isForceDisableTransformOffset = true,
+                thisList = Keys(keys).Select(k => new CharacterKey {
+                    _frame = k._frame, _visible = k.IsVisible, _pos = k._pos, _rot = k._rot, _scale = k._scale,
+                    _usePosition = k._usePosition, _useRotation = k._useRotation,
+                    _isEnableHeightScale = k.IsEnableHeightScale, _heightScale = k.HeightScale
+                }).ToArray()
+            },
+            _characterMotionKeys = group.CharacterMotionKeys,
+            _characterColorKeys = new[] { new Track<CharacterColor> { thisList = palettes
+                .Where(k => k.OverrideLightingParam).Select(k => k.CharacterColorData.ForAudience(k)).ToArray() } },
+            Palettes = palettes,
+            Colors = palettes.Select(k => database.AudienceColors(k.DressColorId, k.HairColorId)).ToArray()
+        };
+        // Props reference the original worksheet index even when hidden tracks are skipped.
+        int slot = GachaCutInProps.AudienceTargetOffset + index;
+        var (appearance, costume) = AudienceAppearance(keys, season);
+        appearance.GroupIndex = slot;
+        appearance.ColorData = track.Colors.FirstOrDefault();
+        var actor = UmaViewerBuilder.Instance.CreateStoryAudience(appearance, costume, root);
+        if (actor.TryGetComponent<RootMotion.FinalIK.BipedIK>(out var ik)) ik.enabled = false;
+        cut.AudienceTracks.Add(slot, track);
+        cut.FixedCast.Add(slot, ConfigureActor(actor, appearance.DressId));
+    }
+
     private Cut LoadCut(string name, Cast cast, int resultIndex = -1, int actorSlot = 0, bool unique = false,
         int startFrame = 0, bool upgradesGate = false, bool gateAlreadyOpen = false, bool support = false,
-        int albumUpgradeRarity = 0, bool albumUpgradeCanSkip = false)
+        int albumUpgradeRarity = 0, bool albumUpgradeCanSkip = false, string sourcePath = null, int? worksheet = null,
+        bool hasTrainingStage = false, bool trainingPreview = false)
     {
-        string path = TimelinePath(name);
+        string path = sourcePath ?? TimelinePath(name);
         var bundle = LoadBundle(path);
         var controller = bundle?.LoadAllAssets<GameObject>()
             .Select(p => p.GetComponentInChildren<CutInTimelineController>(true)).FirstOrDefault(c => c);
         var data = controller ? controller._data : null;
-        var sheet = data ? data._worksheetList?.FirstOrDefault(s => s && s._enableAtRuntime) : null;
+        var sheet = data ? data._worksheetList?.FirstOrDefault(s => s && s._enableAtRuntime &&
+            (!worksheet.HasValue || s._cuttIndex == worksheet.Value)) : null;
         if (!sheet || Keys(sheet._cameraMotionKeys).Length == 0)
             throw new InvalidOperationException($"Gacha CutIn timeline unavailable: {path}");
 
@@ -452,7 +576,10 @@ internal sealed class GachaCutInLoader : IDisposable
                     Prefabs.Add(Course, track._keys._prefab);
                 continue;
             }
+            if (hasTrainingStage && UsesTrainingStage(track, trainingPreview)) continue;
             var resource = deps.FirstOrDefault(p => p.EndsWith("/" + track._name, StringComparison.OrdinalIgnoreCase));
+            if (cast == Cast.Story && track._keys._loadedType == 0 && resource == null)
+                continue;
             if (resource == null || !LoadPrefab(resource))
             {
                 if (Keys(track._keys).Any(key => key._visible))
@@ -469,7 +596,7 @@ internal sealed class GachaCutInLoader : IDisposable
                 LoadPrefab(entry.Name);
         }
 
-        if (cast != Cast.None &&
+        if (cast != Cast.None && cast != Cast.Story &&
             (sheet._characterList == null || actorSlot >= sheet._characterList.Length ||
                 Keys(sheet._characterList[actorSlot]._characterMotionKeys).Length == 0))
             throw new InvalidOperationException($"Gacha actor slot {actorSlot} unavailable: {path}");
@@ -571,6 +698,31 @@ internal sealed class GachaCutInLoader : IDisposable
         return UmaViewerMain.Instance.AbList.TryGetValue(path, out var entry)
             ? UmaAssetManager.LoadAssetBundle(entry)
             : null;
+    }
+
+    internal void ApplyCloth(UmaContainerCharacter actor, ClothCategory category)
+    {
+        if (actor.LiveCySpringController != null)
+            UmaAssetManager.LoadTracked(bundleLoads, () => actor.SwitchCutInCloth(category));
+    }
+
+    private Gallop.CutInCySpringControlTargetData springTargets;
+    internal bool IsSpringTarget(int characterId)
+    {
+        if (!springTargets)
+            UmaAssetManager.LoadTracked(bundleLoads, () =>
+                springTargets = LoadNamedAsset<Gallop.CutInCySpringControlTargetData>("3d/cutt/cyspringcontroltargetdata"));
+        return springTargets?.TargetDataArray?.Any(target => target.CharaId == characterId) == true;
+    }
+
+    private Gallop.TrainingForceOffsetData forceOffsets;
+    internal float? ForcedHipOffset(int dressId)
+    {
+        const string path = "3d/animator/ast_training_force_transform_offset";
+        if (!forceOffsets)
+            UmaAssetManager.LoadTracked(bundleLoads, () =>
+                forceOffsets = LoadNamedAsset<Gallop.TrainingForceOffsetData>(path));
+        return forceOffsets?.OffsetDataArray?.FirstOrDefault(item => item.DressId == dressId)?.root_offset_ty_value;
     }
 
     internal CharaTransformProcessData LoadTransformProcessData(string modelPath)
@@ -680,9 +832,13 @@ internal sealed class GachaCutInLoader : IDisposable
         return (track._charaPropPrefab, -1);
     }
 
+    // SingleModeTrainingCutInHelper handles tracks without a model regardless of their display name.
+    internal static bool UsesTrainingStage(BackgroundGroup track, bool trainingPreview) => !track._keys._prefab &&
+        (trainingPreview || track._name == "BackGround" || track._keys._loadedType == 1 && track._keys._positionIndex == 0);
+
     internal static T[] Keys<T>(Track<T> track) => track?.thisList ?? Array.Empty<T>();
 
-    internal enum Cast { None, Opening, Lineup, Result }
+    internal enum Cast { None, Opening, Lineup, Result, Story }
 
     internal sealed class Draw
     {
@@ -725,6 +881,10 @@ internal sealed class GachaCutInLoader : IDisposable
         public readonly bool AlbumUpgradeCanSkip;
         public readonly Dictionary<int, CutEvent[]> Events;
         public readonly Dictionary<int, SoundKey[]> Sounds;
+        public bool SortCastByDepth;
+        public readonly Dictionary<int, CharacterTrack> AudienceTracks = new();
+        public CharacterTrack ActorTrack(int slot) => slot < Sheet._characterList.Length
+            ? Sheet._characterList[slot] : AudienceTracks[slot];
         public readonly Dictionary<int, UmaContainerCharacter> FixedCast = new Dictionary<int, UmaContainerCharacter>();
         public readonly List<(MiniCharacterTrack Track, LiveMiniCharacter Player, UmaContainerCharacter Model)> MiniCast =
             new List<(MiniCharacterTrack, LiveMiniCharacter, UmaContainerCharacter)>();
@@ -747,10 +907,12 @@ internal sealed class GachaCutInLoader : IDisposable
             AlbumUpgradeCanSkip = albumUpgradeCanSkip;
             Events = Keys(sheet._eventKeys).GroupBy(key => key._frame)
                 .ToDictionary(g => g.Key, g => g.SelectMany(key => key.eventList ?? Array.Empty<CutEvent>()).ToArray());
-            Sounds = (sheet._soundList ?? Array.Empty<NamedTrack<SoundKey>>())
-                .SelectMany(track => Keys(track._keys)).GroupBy(key => key._frame)
+            Sounds = SoundKeys(sheet).GroupBy(key => key._frame)
                 .ToDictionary(g => g.Key, g => g.ToArray());
         }
     }
 
+    internal static IEnumerable<SoundKey> SoundKeys(CutInTimelineWorkSheet sheet) =>
+        (sheet._soundList ?? Array.Empty<NamedTrack<SoundKey>>()).SelectMany(track => Keys(track._keys))
+            .Where(key => (key._attribute & 1) == 0);
 }

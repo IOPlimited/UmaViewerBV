@@ -33,8 +33,11 @@ namespace Gallop
         private RenderTexture reflection, refraction;
         private Renderer surface;
         private Material[] originalMaterials, waterMaterials;
+        private PoolBgBase[] poolBases;
+        private BgBeachSeaCompMat beach;
+        private readonly System.Collections.Generic.List<Renderer> hiddenActors = new();
 
-        public void RenderCutIn(Camera source, int reflectionMask, int refractionMask, float time)
+        public void RenderCutIn(Camera source, int reflectionMask, int refractionMask, float time, Renderer[] actors = null)
         {
             if (!isActiveAndEnabled || !TryInitialize(source) || !surface.enabled ||
                 !GeometryUtility.TestPlanesAABB(GeometryUtility.CalculateFrustumPlanes(source), surface.bounds))
@@ -43,6 +46,8 @@ namespace Gallop
             var planePosition = transform.position + Vector3.up * waterPlaneOffsetY;
             var normal = transform.up;
             bool inside = Vector3.Dot(source.transform.position - planePosition, normal) < 0f;
+            foreach (var pool in poolBases) pool.SetUnderWater(inside);
+            bool includeActors = true;
             if (inside)
                 normal = -normal;
             var scales = new Vector4(waveScale, waveScale, waveScale * .4f, waveScale * .45f);
@@ -52,6 +57,7 @@ namespace Gallop
             {
                 if (!material)
                     continue;
+                if (beach) includeActors = beach.UpdateMaterial(source, material);
                 CoreUtils.SetKeyword(material, "WATER_INSIDE", inside);
                 material.SetTexture("_ReflectionTex", reflection);
                 material.SetTexture("_RefractionTex", refraction);
@@ -67,16 +73,31 @@ namespace Gallop
             }
 
             var previousTarget = RenderTexture.active;
+            int? previousPixelLights = disablePixelLights ? QualitySettings.pixelLightCount : (int?)null;
             surface.enabled = false;
             try
             {
+                if (previousPixelLights.HasValue) QualitySettings.pixelLightCount = 0;
                 if (inside && reflectionMask != 0)
                     RenderPass(source, reflection, reflectionMask, planePosition, normal, true);
+                // Preview actors and scenery share a Unity layer. Exclude just
+                // the character renderers from the far sea refraction pass.
+                if (!includeActors && actors != null)
+                    foreach (var actor in actors)
+                        if (actor && !actor.forceRenderingOff)
+                        {
+                            hiddenActors.Add(actor);
+                            actor.forceRenderingOff = true;
+                        }
                 if (refractionMask != 0)
                     RenderPass(source, refraction, refractionMask, planePosition, normal, false);
             }
             finally
             {
+                foreach (var actor in hiddenActors)
+                    if (actor) actor.forceRenderingOff = false;
+                hiddenActors.Clear();
+                if (previousPixelLights.HasValue) QualitySettings.pixelLightCount = previousPixelLights.Value;
                 RenderTexture.active = previousTarget;
                 surface.enabled = true;
             }
@@ -88,6 +109,8 @@ namespace Gallop
                 return true;
             if (!TryGetComponent(out surface))
                 return false;
+            beach = GetComponent<BgBeachSeaCompMat>();
+            poolBases = transform.parent ? transform.parent.GetComponentsInChildren<PoolBgBase>(true) : System.Array.Empty<PoolBgBase>();
             originalMaterials = surface.sharedMaterials;
             waterMaterials = new Material[originalMaterials.Length];
             var slots = (Material[])originalMaterials.Clone();
@@ -159,7 +182,6 @@ namespace Gallop
             captureCamera.backgroundColor = _ClearColor;
             captureCamera.cullingMask = layers;
             captureData.IsInvertCulling = reflected;
-            captureData.IsDisableLightCulling = disablePixelLights;
             captureCamera.useOcclusionCulling = false;
             captureCamera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, up));
             captureCamera.worldToCameraMatrix = view;

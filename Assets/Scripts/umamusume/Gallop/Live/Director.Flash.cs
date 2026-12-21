@@ -71,6 +71,11 @@ namespace Gallop.Live
                     FlashRaceInfo.TrainerNameArray = Enumerable.Repeat("Trainer", names.Count).ToArray();
                 }
 
+                if (_stageController != null)
+                {
+                    _stageController.MusicImageTexture = LiveFlashResourceUtility.LoadOnView<Texture2D>(GetChampionsLogoTexturePath(live.MusicId, FlashRaceInfo.ChampionsMeetingResourceId));
+                    _stageController.MusicJacketTexture = LiveFlashResourceUtility.LoadOnView<Texture2D>(GetChampionsJacketTexturePath(live.MusicId));
+                }
                 if (FlashRaceInfo.ChampionsMeetingResourceId <= 0)
                     return;
                 var championsHost = new GameObject("LiveChampionsTextController");
@@ -108,6 +113,16 @@ namespace Gallop.Live
 
             _liveTimelineControl.FlashController = LiveFlashController;
 
+        }
+
+        public static string GetChampionsLogoTexturePath(int musicId, int resourceId)
+        {
+            return resourceId > 0 ? "live/image/champions/tex_championslive_logo_13" : $"live/image/{musicId:D4}/tex_live_image_{musicId:D4}_champions_logo";
+        }
+
+        public static string GetChampionsJacketTexturePath(int musicId)
+        {
+            return $"live/image/{musicId:D4}/tex_live_image_{musicId:D4}_champions_jacket";
         }
 
         public static string GetLiveFlashResourcePath(int kind)

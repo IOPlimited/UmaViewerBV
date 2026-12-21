@@ -41,7 +41,16 @@ public class CyalumeAutoBinder : MonoBehaviour
     [InspectorName("手动编舞类型")]
     public int manualChoreographyType;
 
+    // The shared Live loader awaits this setup before a prepared scene can be
+    // hidden. Disabling a GameObject stops its Start coroutine permanently.
+    internal bool InitializeOnStart = true;
+
     private IEnumerator Start()
+    {
+        if (InitializeOnStart) yield return Prepare();
+    }
+
+    internal IEnumerator Prepare()
     {
         if (controller3D == null)
             controller3D = GetComponent<CyalumeController3D>();
