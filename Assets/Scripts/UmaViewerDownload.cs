@@ -45,21 +45,19 @@ public static void ApplyCdnMode()
 {
     if (IsCnCdn)
     {
-        if (IsCnCdn)
-        {
-            const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/resources/";
-            MANIFEST_ROOT_URL = resourceServer + "Manifest";
-            GENERIC_BASE_URL = resourceServer + "Generic";
+        const string resourceServer = "https://files.buenavista.fans:8443/umamusume/dl/";
+        MANIFEST_ROOT_URL = resourceServer + "resources/Manifest";
+        GENERIC_BASE_URL = resourceServer + "resources/Generic";
 #if UNITY_ANDROID
-            ASSET_BASE_URL = resourceServer + "Android/assetbundles/";
+        ASSET_BASE_URL = resourceServer + "resources/Android/assetbundles/";
 #else
-            ASSET_BASE_URL = resourceServer + "Windows/assetbundles/";
+        ASSET_BASE_URL = resourceServer + "resources/Windows/assetbundles/";
 #endif
-        }
-        else
-        {
-            MANIFEST_ROOT_URL =
-                "https://prd-storage-app-umamusume.akamaized.net/dl/resources/Manifest";
+    }
+    else
+    {
+        MANIFEST_ROOT_URL =
+            "https://prd-storage-app-umamusume.akamaized.net/dl/resources/Manifest";
 
         GENERIC_BASE_URL =
             "https://prd-storage-game-umamusume.akamaized.net/dl/resources/Generic";
