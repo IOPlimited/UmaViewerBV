@@ -47,7 +47,7 @@ namespace Gallop
             landscape = isLandscape;
             this.trainingCharacterId = trainingCharacterId;
             nativeFont = Resources.Load<Font>("Fonts/LiveTitle-Dynamic01");
-            chineseFont = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
+            chineseFont = UiFont.Get();
             if (!chineseFont)
                 throw new InvalidOperationException("Embedded Chinese UI font is unavailable.");
             root = new GameObject("Story UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));

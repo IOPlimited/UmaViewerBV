@@ -1,16 +1,74 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
+using UnityEngine.UI;
 
-/// <summary>
-/// 统一的中文字体来源，给遗留的 UnityEngine.UI.Text 用。
-///
-/// 这些控件原先用的是 Resources.GetBuiltinResource&lt;Font&gt;("LegacyRuntime.ttf")，
-/// 那是 Arial 的替代品，**一个汉字都没有**；旧版 Text 找不到字形时会交给操作系统逐字挑字体，
-/// 于是同一行里「錦」和「贊頌」会和其它字用上不同的字体。
-///
-/// CreateDynamicFontFromOSFont 直接把整段文字交给同一个系统字体渲染，字形自然统一。
-/// </summary>
 public static class UiFont
 {
+    private static Font chinese;
+    private static TMP_FontAsset chineseTmp;
+    private static TMP_FontAsset notoTmp;
+
+    internal static Font Chinese
+    {
+        get
+        {
+            if (chinese == null) chinese = Resources.Load<Font>("Fonts/UmaViewerCN");
+            return chinese != null ? chinese : GetFallback();
+        }
+    }
+
+    internal static TMP_FontAsset ChineseTmp
+    {
+        get
+        {
+            if (chineseTmp == null)
+            {
+                chineseTmp = TMP_FontAsset.CreateFontAsset(Chinese, 90, 9, GlyphRenderMode.SDFAA,
+                    1024, 1024, AtlasPopulationMode.Dynamic, true);
+                if (chineseTmp != null)
+                {
+                    chineseTmp.name = "UmaViewer CN Dynamic";
+                    AddCjkFallback(chineseTmp);
+                }
+            }
+            return chineseTmp;
+        }
+    }
+
+    internal static void AddCjkFallback(TMP_FontAsset font)
+    {
+        if (font == null) return;
+        if (notoTmp == null)
+        {
+            notoTmp = TMP_FontAsset.CreateFontAsset(GetFallback(), 90, 7, GlyphRenderMode.SDFAA,
+                2048, 2048, AtlasPopulationMode.Dynamic, true);
+            if (notoTmp == null) return;
+            notoTmp.name = "NotoSansCJK (dynamic)";
+        }
+        if (font == notoTmp) return;
+        font.fallbackFontAssetTable ??= new List<TMP_FontAsset>();
+        if (!font.fallbackFontAssetTable.Contains(notoTmp))
+            font.fallbackFontAssetTable.Add(notoTmp);
+    }
+
+    internal static void ApplyChinese(TMP_Text label)
+    {
+        if (ChineseTmp == null) return;
+        label.font = ChineseTmp;
+        label.fontStyle &= ~FontStyles.Bold;
+    }
+
+    internal static void ApplyToChildren(Component root)
+    {
+        if (Config.Instance?.Language != Language.Cn) return;
+        foreach (var label in root.GetComponentsInChildren<TMP_Text>(true))
+            ApplyChinese(label);
+        foreach (var label in root.GetComponentsInChildren<Text>(true))
+            label.font = Chinese;
+    }
+
     private static Font cached;
 
     /// <summary>按优先级挑一个带完整汉字的系统字体名。</summary>
@@ -26,10 +84,12 @@ public static class UiFont
         "Arial",
     };
 
-    /// <summary>TMP 这边统一用 Noto Sans CJK，legacy Text 也取同一份字体文件。</summary>
     private const string BundledFontPath = "Fonts/NotoSansCJKsc-Bold";
 
-    public static Font Get(int size = 24)
+    public static Font Get(int size = 24) =>
+        Config.Instance?.Language == Language.Cn ? Chinese : GetFallback(size);
+
+    private static Font GetFallback(int size = 24)
     {
         if (cached != null)
             return cached;

@@ -43,7 +43,7 @@ namespace Gallop
                 motion + "s_prop", motion + "loop_prop", motion + "e_prop" };
             if (entry.WaitForTap)
                 paths.AddRange(new[] { TapFlash, TapParticles, "sound/s/" + TapSound + ".acb", "sound/s/" + TapSound + ".awb" });
-            yield return StoryTimelineResources.PreparePaths(paths, Config.Instance.DownloadMissingResources, progress);
+            yield return StoryTimelineResources.PreparePaths(paths, Config.Instance.CanDownloadMissingResources, progress);
             var settings = resources.Load<MainStoryCustomLoadParameter>(parameter);
             intro = resources.Load<AnimationClip>(motion + "s_prop");
             loop = resources.Load<AnimationClip>(motion + "loop_prop");

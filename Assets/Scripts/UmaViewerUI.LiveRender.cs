@@ -22,7 +22,7 @@ public partial class UmaViewerUI
             if(control!=null)control.gameObject.SetActive(false);
         }
         if(_liveRenderButton!=null)return;
-        LiveRenderUI.Font=LiveSelectInfoText.font;
+        LiveRenderUI.Font=Config.Instance.Language == Language.Cn ? UiFont.Chinese : LiveSelectInfoText.font;
         var play=LiveSelectPannel.transform.Find("PlayButtton") as RectTransform;
         play.anchoredPosition=new Vector2(-180,40);play.sizeDelta=new Vector2(220,50);
         _liveRenderButton=LiveRenderUI.Button("Render",LiveSelectPannel.transform,Vector2.zero,RenderLive);

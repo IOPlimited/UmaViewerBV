@@ -170,7 +170,7 @@ public class LiveViewerUI : MonoBehaviour
         textObject.layer = parent.gameObject.layer;
         textObject.transform.SetParent(parent, false);
         var text = textObject.GetComponent<UnityEngine.UI.Text>();
-        text.font = font;
+        text.font = Config.Instance?.Language == Language.Cn ? UiFont.Chinese : font;
         if (text.font == null) text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         text.fontSize = 16;
         text.color = Color.white;

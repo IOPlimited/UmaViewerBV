@@ -133,7 +133,7 @@ internal sealed class StoryTalentBloom : IDisposable
         if (!string.IsNullOrWhiteSpace(translation) && translation.Trim() != card.Japanese.Trim())
         {
             caption = LiveRenderUI.Text(translation, impact.Canvas.transform, new Vector2(0, -700), new Vector2(990, 330), 56);
-            caption.font = HachimiGachaResources.Font;
+            caption.font = UiFont.Chinese;
             caption.resizeTextForBestFit = true;
             caption.resizeTextMinSize = 32;
             caption.resizeTextMaxSize = 56;

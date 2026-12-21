@@ -56,7 +56,7 @@ public class UISettingsOther : MonoBehaviour
         {
             var template = (RectTransform)LanguageDropdown.transform.parent;
             var parent = (RectTransform)template.parent;
-            var font = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
+            var font = UiFont.Get();
             _trainerName = UISettingsGraphics.AddInput(parent, "Trainer Name", config.TrainerName,
                 InputField.ContentType.Standard, raw =>
                 {

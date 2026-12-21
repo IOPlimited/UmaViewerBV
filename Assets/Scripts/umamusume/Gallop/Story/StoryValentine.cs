@@ -148,7 +148,7 @@ internal sealed class StoryValentine : IDisposable
         var item = (translated.Present ?? gift.Present).Split(new[] { '\n' }, 2);
         readDuration = Mathf.Max(3f, message.Length * .09f);
 
-        var font = chinese ? Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold") : null;
+        var font = chinese ? UiFont.Chinese : null;
         void Bind(string field, string value)
         {
             var text = card.Root.FindObject(field)?.Text;
@@ -159,7 +159,7 @@ internal sealed class StoryValentine : IDisposable
             if (font)
             {
                 // All four fields use top anchors. Keep the JP baseline and line pitch
-                // when switching from the native display font to Noto Sans CJK.
+                // when switching to the translated font.
                 var original = mesh.font;
                 text.SetFont(font);
                 mesh.lineSpacing *= (float)original.lineHeight / original.fontSize * font.fontSize / font.lineHeight;

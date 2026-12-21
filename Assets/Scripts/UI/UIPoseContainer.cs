@@ -25,6 +25,7 @@ public class UIPoseContainer : MonoBehaviour
     public static UIPoseContainer Create(PoseData data)
     {
         var poseContainer = Instantiate(UmaViewerUI.Instance.PoseManager.Pfb_PoseContainer, UmaViewerUI.Instance.PoseManager.SavedPoseList.content);
+        UiFont.ApplyToChildren(poseContainer);
         poseContainer.Init(data);
         return poseContainer;
     }

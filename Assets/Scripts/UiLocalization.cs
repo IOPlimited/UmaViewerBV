@@ -15,7 +15,6 @@ public static class UiLocalization
         new Dictionary<Language, Dictionary<string, string>>();
     private static readonly Dictionary<TMP_Text, string> originals = new Dictionary<TMP_Text, string>();
     private static readonly Dictionary<Text, string> legacyOriginals = new Dictionary<Text, string>();
-    private static TMP_FontAsset cjkFont;
     private static readonly Dictionary<TMP_Dropdown, List<string>> originalOptions =
         new Dictionary<TMP_Dropdown, List<string>>();
 
@@ -34,7 +33,10 @@ public static class UiLocalization
         {
             if (text == null) continue;
 
-            ApplyCjkFallback(text);
+            if (language == Language.Cn)
+                UiFont.ApplyChinese(text);
+            else
+                UiFont.AddCjkFallback(text.font);
 
             if (!originals.TryGetValue(text, out string original))
             {
@@ -58,6 +60,7 @@ public static class UiLocalization
         foreach (Text text in Object.FindObjectsOfType<Text>(true))
         {
             if (text == null) continue;
+            if (language == Language.Cn) text.font = UiFont.Chinese;
             var input = text.GetComponentInParent<InputField>(true);
             if (input != null && input.textComponent == text) continue;
 
@@ -261,42 +264,6 @@ public static class UiLocalization
 
         tables[language] = table;
         return table;
-    }
-
-    /// <summary>
-    /// Every TMP label needs a CJK-capable fallback, not just the Other panel: the camera and
-    /// model panels render 中心环绕 / 躯干 etc. and showed tofu boxes without it.
-    /// </summary>
-    private static void ApplyCjkFallback(TMP_Text text)
-    {
-        if (cjkFont == null)
-        {
-            Font source = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
-
-            if (source == null) return;
-
-            cjkFont = TMP_FontAsset.CreateFontAsset(
-                source, 90, 7, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,
-                2048, 2048, AtlasPopulationMode.Dynamic);
-
-            if (cjkFont == null) return;
-
-            cjkFont.name = "NotoSansCJK (dynamic)";
-        }
-
-        TMP_FontAsset font = text.font;
-
-        if (font == null || font == cjkFont) return;
-
-        if (font.fallbackFontAssetTable == null)
-        {
-            font.fallbackFontAssetTable = new List<TMP_FontAsset>(1);
-        }
-
-        if (!font.fallbackFontAssetTable.Contains(cjkFont))
-        {
-            font.fallbackFontAssetTable.Add(cjkFont);
-        }
     }
 
     private static void Merge(Dictionary<string, string> destination, string json, string source)

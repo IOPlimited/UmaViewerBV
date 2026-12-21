@@ -857,7 +857,7 @@ namespace Gallop
         private void BuildWordLabels(float width)
         {
             var layout = JObject.Parse(Resources.Load<TextAsset>("Story/racewordlayout").text);
-            var font = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
+            var font = UiFont.Get();
             var panel = StoryUIBuilder.Build((JObject)layout[landscape ? "landscape" : "portrait"],
                 viewport.transform, font, null);
             var message = (RectTransform)panel.Find("Txt_message");

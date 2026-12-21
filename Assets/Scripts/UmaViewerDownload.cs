@@ -124,9 +124,15 @@ public static void ApplyCdnMode()
         callback(Encoding.UTF8.GetString(data));
     }
 
+    private static string GetRequestUrl(UmaDatabaseEntry entry) =>
+        entry.IsAssetBundle ? GetAssetRequestUrl(entry.Url) : GetGenericRequestUrl(entry.Url);
+
+    internal static bool IsKnownMissing(UmaDatabaseEntry entry) =>
+        UmaMissingAssets.IsMissing(ResourceCacheKey(GetRequestUrl(entry)));
+
     public static void DownloadAssetSync(UmaDatabaseEntry entry, Action<string , UIMessageType> callback = null)
     {
-        string baseurl = entry.IsAssetBundle ? GetAssetRequestUrl(entry.Url) : GetGenericRequestUrl(entry.Url);
+        string baseurl = GetRequestUrl(entry);
         DownloadResponse response = DownloadBytesAsync(baseurl).GetAwaiter().GetResult();
         if (!response.IsSuccess)
         {
@@ -142,7 +148,7 @@ public static void ApplyCdnMode()
   
     public static IEnumerator DownloadAssets(List<UmaDatabaseEntry> entries, Action<int, int, string> callback = null)
     {
-        entries = entries.Where(e => !IsAssetCached(e) && !UmaMissingAssets.IsMissing(e.Url)).ToList();
+        entries = entries.Where(e => !IsAssetCached(e) && !IsKnownMissing(e)).ToList();
         if (entries.Count == 0) yield break;
         int completed = 0;
         activeAssetDownloadBatches++;
@@ -166,7 +172,7 @@ public static void ApplyCdnMode()
     {
         try
         {
-            string baseurl = (string.IsNullOrEmpty(Path.GetExtension(entry.Name)) ? GetAssetRequestUrl(entry.Url) : GetGenericRequestUrl(entry.Url));
+            string baseurl = GetRequestUrl(entry);
             byte[] data = null;
             string error = null;
             yield return DownloadBytes(baseurl, (responseData, responseError) =>
@@ -213,7 +219,7 @@ public static void ApplyCdnMode()
         {
             if (!File.Exists(entry.Path))
             {
-                string baseurl = (string.IsNullOrEmpty(Path.GetExtension(entry.Name)) ? GetAssetRequestUrl(entry.Url) : GetGenericRequestUrl(entry.Url));
+                string baseurl = GetRequestUrl(entry);
                 DownloadResponse response = await DownloadBytesAsync(baseurl);
                 if (!response.IsSuccess)
                 {
@@ -245,9 +251,9 @@ public static void ApplyCdnMode()
 
     private static async Task<DownloadResponse> DownloadBytesAsync(string url, int timeoutSeconds = 0)
     {
-        string hash = ResourceHash(url);
-        if (hash != null && UmaMissingAssets.IsMissing(hash))
-            return new DownloadResponse { Error = "Cached unavailable resource: " + hash };
+        string cacheKey = ResourceCacheKey(url);
+        if (cacheKey != null && UmaMissingAssets.IsMissing(cacheKey))
+            return new DownloadResponse { Error = "Cached unavailable resource: " + cacheKey };
         string lastError = null;
         for (int attempt = 0; attempt <= downloadRetryCount; attempt++)
         {
@@ -263,16 +269,16 @@ public static void ApplyCdnMode()
                 if (!response.IsSuccessStatusCode)
                 {
                     lastError = $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})";
-                    if (hash != null && UmaMissingAssets.IsPermanentFailure(lastError))
+                    if (cacheKey != null && UmaMissingAssets.IsPermanentFailure(lastError))
                     {
-                        UmaMissingAssets.MarkMissing(hash, lastError);
+                        UmaMissingAssets.MarkMissing(cacheKey, lastError);
                         return new DownloadResponse { Error = lastError };
                     }
                 }
                 else
                 {
                     byte[] data = await ReadResponseBytesAsync(response, timeoutSeconds).ConfigureAwait(false);
-                    string resourceError = hash != null ? ResourceResponseError(data) : null;
+                    string resourceError = cacheKey != null ? ResourceResponseError(data) : null;
                     if (resourceError == null)
                         return new DownloadResponse { Data = data };
                     lastError = resourceError;
@@ -292,11 +298,12 @@ public static void ApplyCdnMode()
         return new DownloadResponse { Error = $"{lastError} (after {downloadRetryCount} retries)" };
     }
 
-    private static string ResourceHash(string url)
+    private static string ResourceCacheKey(string url)
     {
         var uri = new Uri(url);
         if (uri.AbsolutePath.IndexOf("/dl/resources/", StringComparison.Ordinal) < 0) return null;
-        return System.IO.Path.GetFileName(uri.AbsolutePath);
+        // A 404 on one CDN says nothing about the same resource on another.
+        return uri.Authority + uri.AbsolutePath;
     }
 
     private static string ResourceResponseError(byte[] data)

@@ -57,7 +57,7 @@ internal sealed class PreviewIdleController : IDisposable
         var tailEntries = ResolveMotions(database.ReadRandomTailMotionNames,
             "3d/motion/event/body/type00/tail/anm_eve_type00_", "");
         UmaViewerMain.Instance.AbList.TryGetValue("3d/animator/ast_eyeblink_set", out var blinkEntry);
-        if (Config.Instance.DownloadMissingResources || Config.Instance.WorkMode == WorkMode.Standalone)
+        if (Config.Instance.CanDownloadMissingResources)
         {
             var entries = earEntries.Concat(tailEntries).Append(blinkEntry).Where(entry => entry != null);
             var dependencies = entries.SelectMany(entry => UmaAssetManager.SearchAB(UmaViewerMain.Instance, entry))

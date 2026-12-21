@@ -582,7 +582,7 @@ public partial class UmaViewerUI
         if (gachaSetPlayback)
         {
             gachaFallbackName = LiveRenderUI.Text("", surface.transform, Vector2.zero, new Vector2(0, 60), 32);
-            gachaFallbackName.font = HachimiGachaResources.Font;
+            gachaFallbackName.font = UiFont.Get();
             gachaFallbackName.rectTransform.anchorMin = new Vector2(0, .16f);
             gachaFallbackName.rectTransform.anchorMax = new Vector2(1, .16f);
             gachaFallbackName.gameObject.AddComponent<Outline>();

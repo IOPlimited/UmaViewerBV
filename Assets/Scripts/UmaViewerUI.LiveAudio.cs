@@ -543,6 +543,7 @@ public partial class UmaViewerUI
         // 模板必须保持关闭：TMP_Dropdown 只在自己 Show() 的瞬间克隆它
         template.SetActive(false);
 
+        UiFont.ApplyToChildren(dropdown);
         return dropdown;
     }
 }

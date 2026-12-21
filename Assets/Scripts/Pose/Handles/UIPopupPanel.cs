@@ -16,6 +16,7 @@ public class UIPopupPanel : MonoBehaviour
     {
         Owner = owner;
         transform.SetAsFirstSibling();
+        if (Config.Instance?.Language == Language.Cn) UiFont.ApplyChinese(NameLabel);
         NameLabel.text = owner.Target.name;
         return this;
     }
@@ -44,6 +45,7 @@ public class UIPopupPanel : MonoBehaviour
     {
         Button b = Instantiate(UmaViewerUI.Instance.HandleManager.Pfb_PopupButton, Content).GetComponent<Button>();
         b.onClick.AddListener(()=>callback.Invoke());
+        UiFont.ApplyToChildren(b);
         b.GetComponentInChildren<TMPro.TMP_Text>().text = name;
     }
 
@@ -51,6 +53,7 @@ public class UIPopupPanel : MonoBehaviour
     {
         Button b = Instantiate(UmaViewerUI.Instance.HandleManager.Pfb_PopupButton, Content).GetComponent<Button>();
         b.onClick.AddListener(() => callback.Invoke());
+        UiFont.ApplyToChildren(b);
         b.GetComponentInChildren<TMPro.TMP_Text>().text = name;
         ConditionalButtons.Add(b.gameObject, condition);
     }

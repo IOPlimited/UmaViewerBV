@@ -16,6 +16,7 @@ public class Popup : MonoBehaviour
     {
         var popup = Instantiate(Resources.Load<Popup>("Prefabs/FullScreenPopup"), UmaViewerUI.Instance.canvasScaler.transform);
 
+        UiFont.ApplyToChildren(popup);
         popup.Text.text = text;
 
         if (!string.IsNullOrEmpty(acceptText))

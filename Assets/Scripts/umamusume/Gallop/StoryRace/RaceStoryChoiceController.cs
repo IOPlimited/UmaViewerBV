@@ -34,7 +34,7 @@ namespace Gallop
             host.layer = parent.gameObject.layer; host.transform.SetParent(parent, false);
             var rect = (RectTransform)host.transform;
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
-            var font = Resources.Load<Font>("Fonts/NotoSansCJKsc-Bold");
+            var font = UiFont.Get();
             var data = JObject.Parse(Resources.Load<TextAsset>("Story/racechoicelayout").text)[landscape ? "landscape" : "portrait"];
             var mask = StoryUIBuilder.Build((JObject)data["ChoiceMask"], host.transform, font, Sprite);
             var maskCanvas = mask.gameObject.AddComponent<Canvas>();
