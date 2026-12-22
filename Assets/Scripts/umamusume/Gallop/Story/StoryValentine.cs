@@ -148,7 +148,6 @@ internal sealed class StoryValentine : IDisposable
         var item = (translated.Present ?? gift.Present).Split(new[] { '\n' }, 2);
         readDuration = Mathf.Max(3f, message.Length * .09f);
 
-        var font = chinese ? UiFont.Chinese : null;
         void Bind(string field, string value)
         {
             var text = card.Root.FindObject(field)?.Text;
@@ -156,14 +155,8 @@ internal sealed class StoryValentine : IDisposable
             var mesh = text.Main;
             var size = text.Parameter._size;
             var position = mesh.transform.localPosition;
-            if (font)
+            if (chinese)
             {
-                // All four fields use top anchors. Keep the JP baseline and line pitch
-                // when switching to the translated font.
-                var original = mesh.font;
-                text.SetFont(font);
-                mesh.lineSpacing *= (float)original.lineHeight / original.fontSize * font.fontSize / font.lineHeight;
-                position.y += mesh.fontSize * ((float)font.ascent / font.fontSize - (float)original.ascent / original.fontSize);
                 position.y = Mathf.Min(position.y, size.y * .5f);
                 mesh.transform.localPosition = position;
             }

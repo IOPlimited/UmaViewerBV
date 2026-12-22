@@ -17,6 +17,9 @@ namespace Gallop
             Root=instance.GetComponentInChildren<AnRoot>(true);
             if(Root==null)throw new InvalidOperationException("Flash prefab has no AnRoot: "+instance.name);
             Root.FontResolver=ResolveFont;Root.Initialize();
+            if (Config.Instance?.Language == Language.Cn)
+                foreach (var node in Root.Objects)
+                    node.Text?.SetLocalizedFont(UiFont.Chinese, matchLineSpacing: true);
         }
         Font ResolveFont(string name)
         {
@@ -48,7 +51,12 @@ namespace Gallop
             var node=Root.FindObject(name,search);if(node?.Plane==null)return false;node.Plane.SetTexture(texture,keepSize);return true;
         }
         public void ReplaceFont(string name,Font font)
-        {if(font==null)return;fonts[name]=font;foreach(var node in Root.Objects)if(node.Text?.Parameter._fontName==name)node.Text.SetFont(font);}
+        {
+            if (font == null || Config.Instance?.Language == Language.Cn) return;
+            fonts[name] = font;
+            foreach (var node in Root.Objects)
+                if (node.Text?.Parameter._fontName == name) node.Text.SetFont(font);
+        }
         public void Reset(){foreach(var motion in Root.Motions)motion.Play(motion.Parameter._labelParamList[0]._name);Root.Evaluate(0f);}
     }
 }

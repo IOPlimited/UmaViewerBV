@@ -227,7 +227,7 @@ internal sealed class GachaPreviewFlash : IDisposable
 
     public GachaPreviewFlash(Camera owner, GameObject commentPrefab, Texture2D commentTexture, GameObject commentEffect,
         GameObject namePrefab, Texture2D nameTexture, GameObject nameEffect, Material nameEffectMaterial,
-        string cardTitle, Func<string, GameObject> loadPrefab, Font font, Texture2D localizedComment,
+        string cardTitle, Func<string, GameObject> loadPrefab, Texture2D localizedComment,
         Texture2D localizedName) : this(owner)
     {
         this.localizedComment = localizedComment;
@@ -238,10 +238,6 @@ internal sealed class GachaPreviewFlash : IDisposable
                 "PLN_dum_comment00", loadPrefab, characterEffects: true, fitTextureWidth: true);
             namePlate = Create(namePrefab, localizedName ? localizedName : nameTexture,
                 "PLN_dum_charaname00", loadPrefab, NamePlateBottom, characterEffects: true);
-            if (namePlate != null && font)
-                foreach (string name in namePlate.Root.Objects.Where(node => node.Text != null)
-                    .Select(node => node.Text.Parameter._fontName).Distinct())
-                    namePlate.ReplaceFont(name, font);
             namePlate?.SetText(cardTitle, "TXT_txt_chara_costume00", true, null);
             if (namePlate != null && nameEffect)
             {

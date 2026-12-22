@@ -38,6 +38,7 @@ public class LiveViewerUI : MonoBehaviour
         {
             new Config();
         }
+        UiFont.ApplyToChildren(BottonUITransform.root);
         // Graphics controls live in the main settings panel.
         if(FrameRateDropDown!=null)FrameRateDropDown.transform.parent.gameObject.SetActive(false);
         RuntimeGraphicsSettings.Apply();

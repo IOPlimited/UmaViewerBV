@@ -5,6 +5,40 @@ using UnityEngine;
 
 namespace Gallop.CutIn.Cutt
 {
+    // SerializeReference uses the original assembly, namespace and class names.
+    [Serializable]
+    public sealed class TimelineKeyCharaPropOverrideData
+    {
+        public int _charaTimelineIndex;
+        [SerializeReference] public object _condition;
+        [SerializeReference] public object[] _propertyDataList;
+    }
+
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyCharaPropOverrideCondition_UniqueChara { public int _charaId; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyCharaPropOverrideCondition_CharaType { public int _charaType; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyCharaPropOverridePropertyDataVisible { public bool _isOverride, _isVisible; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyCharaPropOverridePropertyDataCharaAttach { public bool _isOverride; public string _attachLocatorName; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyCharaPropOverridePropertyDataPropMotion { public bool _isOverride; }
+
+    [Serializable]
+    public sealed class TimelineKeyEffectOverrideData
+    {
+        [SerializeReference] public object _condition;
+        [SerializeReference] public object[] _propertyDataList;
+    }
+
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyEffectOverrideCondition_UniqueChara { public int _charaId; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyEffectOverrideCondition_CharaType { public int _charaType; }
+    [Serializable, UnityEngine.Scripting.Preserve]
+    public sealed class TimelineKeyEffectOverridePropertyDataVisible { public bool _isOverride, _isVisible; }
+
     // Serialization bindings for the CutIn bundle. Playback lives in the viewer.
     public sealed class CutInTimelineWorkSheet : ScriptableObject
     {
@@ -263,9 +297,11 @@ namespace Gallop.CutIn.Cutt
         [Serializable]
         public class PropTrack : Track<PropKey>
         {
+            internal PropTrack CopyForTraining() => (PropTrack)MemberwiseClone();
             public GameObject _charaPropPrefab;
             public int AttachCharacterIndex;
             public bool IsUseTemporaryObjectParent, _enableRandomEntry;
+            public bool IsOverrideModelPrefab, IsOverrideAnimationClipWithPropId, IsSwapBySkinType;
             public RandomPropEntry[] _randomEntryArray;
         }
 
@@ -287,6 +323,10 @@ namespace Gallop.CutIn.Cutt
             public int AttachIndex;
             public bool IsUsePosition, IsUseRotation, IsUseScale, IsUseWorldSpace, IsUseAttachScale;
             public bool IsReferenceAttachCharaVisibleState;
+            public bool _isEnableOverrideByCharaTimeline;
+            public int _overrideCharaTimelineIndex;
+            public TimelineKeyCharaPropOverrideData[] _overrideDataList;
+            internal PropKey CopyForTraining() => (PropKey)MemberwiseClone();
             public bool IsUseTargetGender;
             public int TargetGender;
             public bool IsSilhouette;
@@ -808,6 +848,8 @@ namespace Gallop.CutIn.Cutt
             public Vector3 _addPos;
             public bool _isEnableHeightScale;
             public float _heightScale;
+            public bool _isOverrideCharacterMaxMinHeight;
+            public float _overrideMinHeight, _overrideMaxHeight;
         }
 
         [Serializable]
@@ -824,6 +866,12 @@ namespace Gallop.CutIn.Cutt
         public class CharacterMotion : Motion
         {
             public bool _isUseTypeMotion, _isUseRunMode;
+            public bool _isUseHeightDiffMotion, _isUseCompareHeightDiffMotionByCharaSelfScale;
+            [NonSerialized] internal AnimationClip HeightClip;
+            public bool _isUseSwapBodyMotionByCharaId, _isUseSwapFaceMotionByCharaId;
+            public bool _isUseSwapEarMotionByCharaId, _isUseSwapPositionMotionByCharaId;
+            internal bool HasCharaSwap => _isUseSwapBodyMotionByCharaId || _isUseSwapFaceMotionByCharaId ||
+                _isUseSwapEarMotionByCharaId || _isUseSwapPositionMotionByCharaId;
             [NonSerialized] internal float RunTimeScale;
             public int _typeMotionFlags, _bodyMotionType, _facialMotionType, _positionMotionType, _earMotionType;
             internal CharacterMotion CopyForTraining() => (CharacterMotion)MemberwiseClone();
@@ -922,6 +970,10 @@ namespace Gallop.CutIn.Cutt
         [Serializable]
         public class EffectKey : SpatialKey
         {
+            public bool _isEnableOverrideByCharaTimeline;
+            public int _overrideCharaTimelineIndex;
+            public TimelineKeyEffectOverrideData[] _overrideDataList;
+            internal EffectKey CopyForTraining() => (EffectKey)MemberwiseClone();
             public Interpolation[] _params;
             public string PlayLabel;
             public bool _useFillColor;

@@ -24,18 +24,7 @@ namespace Gallop
             var instance = Object.Instantiate(resources.Load<GameObject>(EventTitlePath), eventTitleCamera.transform, false);
             eventTitleFlash = new FlashPlayer(instance);
             foreach (var node in eventTitleFlash.Root.Objects)
-            {
-                if (node.Text == null) continue;
-                var mesh = node.Text.Main;
-                var originalFont = mesh.font;
-                node.Text.SetFont(chineseFont);
-                // The native title fields use top anchors and the JP font's baseline.
-                // Preserve that baseline when substituting the localized font, so the
-                // category stays above the foreground story-title strip.
-                mesh.transform.localPosition += Vector3.up * mesh.fontSize *
-                    ((float)chineseFont.ascent / chineseFont.fontSize -
-                     (float)originalFont.ascent / originalFont.fontSize);
-            }
+                node.Text?.SetLocalizedFont(chineseFont, matchLineSpacing: false);
             eventTitleFlash.SetText(EventTitle, "TXT_txt_header_storytitle00", true, null);
             eventTitleFlash.SetText(category, "TXT_txt_header_eventtitle00", true, null);
             var portrait = eventTitleFlash.Root.FindObject(style == 2 ? "PLN_dum_ico_supportcard00" :

@@ -51,19 +51,22 @@ namespace Gallop
         internal readonly bool IsSet, IsPhotoPage;
         internal readonly (string Sheet, string Cue)? SetSound;
         internal readonly int[] SetMembers;
-        private readonly (int Character, int Type)[] setCast;
+        internal readonly PropGroup[] Props;
+        private readonly (int Character, int Type, int Model)[] cast;
 
         internal readonly GameObject[] Attachments;
 
         internal StoryTrainingMotions(StoryTimelineTypes.SerializableContext context, CutInTimelineWorkSheet sheet,
             bool preview = false, IReadOnlyDictionary<int, LiveCharacterLoadData> models = null, TrainingBranch set = null,
-            CutInTimelineData.CharaTypeIdentifier identifier = null, RaceSwapMotionData swaps = null)
+            CutInTimelineData.CharaTypeIdentifier identifier = null, RaceSwapMotionData swaps = null,
+            SingleModeScenarioRamenSettingParam ramen = null)
         {
             this.preview = preview;
             var database = UmaDatabaseController.Instance;
             IsSet = set != null;
             IsPhotoPage = set?.Kind == TrainingBranch.PhotoBookPage;
             SetSound = set?.Kind == TrainingBranch.Fan ? null : set?.Sound;
+            cast = new (int, int, int)[sheet._characterList.Length];
             if (IsSet)
             {
                 // Set timelines keep their embedded camera. The advertisement helper
@@ -73,7 +76,6 @@ namespace Gallop
                 // Reserved and fixed timeline slots do not consume a partner.
                 Attachments = new GameObject[sheet._characterList.Length];
                 SetMembers = Enumerable.Repeat(-1, Attachments.Length).ToArray();
-                setCast = new (int, int)[Attachments.Length];
                 int partner = 0;
                 for (int slot = 0; slot < Attachments.Length; slot++)
                 {
@@ -82,7 +84,7 @@ namespace Gallop
                     if (!HasActor(track)) continue;
                     if (keys._characterType is 3 or 5)
                     {
-                        setCast[slot] = (keys._selectCharaId, 0);
+                        cast[slot] = (keys._selectCharaId, 0, keys._selectCharaId);
                         if (keys._characterType == 3) RequestAttachment(slot, keys._selectCharaId, keys._selectClothId);
                         continue;
                     }
@@ -93,19 +95,21 @@ namespace Gallop
                     int character = context.CharaIdList[member];
                     int type = scene == 0 ? 0 : database.ReadSetVariation(scene, cut, character,
                         scene == 1014 && cut is 7 or 8 ? member : 0);
-                    setCast[slot] = (character, type);
                     LiveCharacterLoadData actor = null;
                     models?.TryGetValue(member, out actor);
+                    cast[slot] = (character, type, actor?.CharaEntry.Id ?? character);
                     int dressId = actor?.MasterDressId ?? context.OverrideDressIdList[member];
                     foreach (var source in Keys(track._characterMotionKeys))
                     {
-                        if (source._isUseTypeMotion) RequestSetMotion(slot, source, scene, cut);
+                        if (source._isUseTypeMotion || source.HasCharaSwap)
+                            RequestSetMotion(slot, source, scene, cut);
                         if (!source._isUseRunMode) continue;
                         var entry = actor?.CharaEntry ?? UmaViewerMain.Instance.Characters.First(c => c.Id == character);
                         RequestRun(slot, source, track, database.ReadLiveRunMotionIdentity(entry), dressId, swaps);
                     }
-                    RequestAttachment(slot, actor?.CharaEntry.Id ?? character, dressId);
+                    RequestAttachment(slot, cast[slot].Model, dressId);
                 }
+                Props = sheet.CharaPropList?.Select(group => ResolveProp(group, scene, ramen)).ToArray();
                 return;
             }
             var rules = database.TrainingCharacterRules(context);
@@ -121,13 +125,11 @@ namespace Gallop
                 bool fixedActor = keys._characterType is 3 or 5;
                 int character = fixedActor ? keys._selectCharaId : context.CharaIdList.ElementAtOrDefault(member);
                 int dress = fixedActor ? keys._selectClothId : context.OverrideDressIdList?.ElementAtOrDefault(member) ?? 0;
-                if (preview && HasActor(sheet._characterList[slot]))
-                {
-                    if (models != null && models.TryGetValue(member, out var model) && model != null)
-                        RequestAttachment(slot, model.CharaEntry.Id, model.MasterDressId);
-                    else if (keys._characterType != 5)
-                        RequestAttachment(slot, character, dress);
-                }
+                LiveCharacterLoadData model = null;
+                if (!fixedActor) models?.TryGetValue(member, out model);
+                cast[slot] = (character, 0, model?.CharaEntry.Id ?? character);
+                if (preview && keys._characterType != 5 && HasActor(sheet._characterList[slot]))
+                    RequestAttachment(slot, cast[slot].Model, model?.MasterDressId ?? dress);
                 // OnTimelineCheckCharacterID tests only prop_target and original character.
                 // GetWithContext additionally requires the timeline and optional dress.
                 propTargets[slot] = rules.Any(r => r.Prop && r.Character == character);
@@ -166,9 +168,8 @@ namespace Gallop
                 var track = sheet._characterList[slot];
                 if (preview ? !HasActor(track) : !Keys(track._characterKeys).Any(key => key._visible)) continue;
                 int member = Member(context, track._characterKeys);
-                int id = track._characterKeys._characterType == 3 || track._characterKeys._characterType == 5
-                    ? track._characterKeys._selectCharaId : context.CharaIdList.ElementAtOrDefault(member);
-                int variation = database.ReadTrainingVariation(id, context.CommandId, member);
+                int variation = database.ReadTrainingVariation(cast[slot].Character, context.CommandId, member);
+                cast[slot].Type = variation;
                 foreach (var source in Keys(track._characterMotionKeys))
                 {
                     var motion = source.CopyForTraining();
@@ -178,6 +179,9 @@ namespace Gallop
                     Request("body", "", TypeFor(0), source._bodyMotionType,
                         SelectClip(source._bodyClips?.FirstOrDefault() ?? source._bodyClip, source._bodyReplaceClip1, index),
                         (resources, path) => motion._bodyClip = resources.Load<AnimationClip>(path));
+                    if (source._isUseHeightDiffMotion && source._bodyClips is { Length: > 1 })
+                        Request("body", "", TypeFor(0), source._bodyMotionType, source._bodyClips[1],
+                            (resources, path) => motion.HeightClip = resources.Load<AnimationClip>(path));
                     Request("facial", "_face_driven", TypeFor(1), source._facialMotionType,
                         SelectClip(source._facialClip, source._facialReplacableClips, index),
                         (resources, path) => motion._facialClip = resources.Load<DrivenKeyAnimation>(path));
@@ -189,6 +193,34 @@ namespace Gallop
                         (resources, path) => motion._earClip = resources.Load<DrivenKeyAnimation>(path));
                 }
             }
+            if (sheet.CharaPropList?.Any(g => g._keys.IsSwapBySkinType) == true)
+                Props = sheet.CharaPropList.Select(group => ResolveProp(group, 0, null)).ToArray();
+        }
+
+        internal EffectKey[] EffectKeys(EffectTrack track)
+        {
+            var keys = Keys(track);
+            EffectKey[] resolved = null;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var key = keys[i];
+                int slot = key._overrideCharaTimelineIndex;
+                if (!key._isEnableOverrideByCharaTimeline || (uint)slot >= cast.Length) continue;
+                var (_, type, character) = cast[slot];
+                var rule = key._overrideDataList?.FirstOrDefault(r => r?._condition switch
+                {
+                    TimelineKeyEffectOverrideCondition_UniqueChara c => c._charaId == character,
+                    TimelineKeyEffectOverrideCondition_CharaType c => c._charaType == type,
+                    _ => false
+                });
+                if (rule?._propertyDataList?.FirstOrDefault() is not TimelineKeyEffectOverridePropertyDataVisible
+                    { _isOverride: true } visibility) continue;
+                resolved ??= (EffectKey[])keys.Clone();
+                var copy = resolved[i] = key.CopyForTraining();
+                copy._play = visibility._isVisible;
+                copy._hide = !visibility._isVisible;
+            }
+            return resolved ?? keys;
         }
 
         private static UnityEngine.Object SelectClip(UnityEngine.Object source, UnityEngine.Object[] clips, int index)
@@ -198,15 +230,81 @@ namespace Gallop
             return clip && clip.name != "dummy" ? clip : source;
         }
 
-        // JP GetCharacterAttachModelFilePath uses the actual model and generic
-        // costume type/subtype. Animation selection still uses the original cast.
+        private PropGroup ResolveProp(PropGroup group, int scene, SingleModeScenarioRamenSettingParam ramen)
+        {
+            var keys = Keys(group._keys);
+            bool recipe = ramen && group._keys.IsOverrideModelPrefab;
+            if (!recipe && !group._keys.IsSwapBySkinType && !keys.Any(k => k._isEnableOverrideByCharaTimeline)) return group;
+            // Worksheets are cached across replays with different casts.
+            var track = group._keys.CopyForTraining();
+            if (track._charaPropPrefab && (recipe || track.IsSwapBySkinType))
+            {
+                string original = track._charaPropPrefab.name.ToLowerInvariant();
+                string name = recipe ? ramen.ReplaceProp(original) : original;
+                int slot = track.AttachCharacterIndex;
+                if (track.IsSwapBySkinType && (uint)slot < cast.Length)
+                {
+                    int character = cast[slot].Model;
+                    var row = UmaDatabaseController.Instance.CharaData.Find(c => Convert.ToInt32(c["id"]) == character);
+                    if (row != null)
+                        name = System.Text.RegularExpressions.Regex.Replace(name, @"_[0-9]{2}$", $"_{Convert.ToInt32(row["skin"]):D2}");
+                }
+                if (name != original && name.StartsWith("pfb_chr_prop", StringComparison.Ordinal))
+                    RequestVariant($"3d/chara/prop/{name.Substring("pfb_chr_".Length)}/{name}",
+                        (resources, path) => track._charaPropPrefab = resources.Load<GameObject>(path));
+            }
+            track.thisList = keys.Select(Resolve).ToArray();
+            return new PropGroup { _name = group._name, SearchId = group.SearchId, _keys = track };
+
+            PropKey Resolve(PropKey source)
+            {
+                int slot = source._overrideCharaTimelineIndex;
+                bool swapClip = recipe && track.IsOverrideAnimationClipWithPropId && source._clip;
+                bool byActor = source._isEnableOverrideByCharaTimeline && (uint)slot < cast.Length &&
+                    source._overrideDataList is { Length: > 0 };
+                if (!byActor && !swapClip) return source;
+                var (_, type, character) = byActor ? cast[slot] : default;
+                var key = source.CopyForTraining();
+                var rules = byActor ? source._overrideDataList : Array.Empty<TimelineKeyCharaPropOverrideData>();
+                var rule = rules.FirstOrDefault(r => r?._condition switch
+                {
+                    TimelineKeyCharaPropOverrideCondition_UniqueChara c => c._charaId == character,
+                    TimelineKeyCharaPropOverrideCondition_CharaType c => c._charaType == type,
+                    _ => false
+                });
+                if (byActor && key.IsAttach) key.AttachIndex = rule?._charaTimelineIndex ?? slot;
+                if (byActor && rule == null)
+                {
+                    // The viewer also permits partners outside the authored cast. A prop
+                    // with explicit per-character visibility must not leak to those slots.
+                    if (rules.All(r => r?._condition is TimelineKeyCharaPropOverrideCondition_UniqueChara &&
+                        r._propertyDataList?.Any(p => p is TimelineKeyCharaPropOverridePropertyDataVisible { _isOverride: true }) == true))
+                        key.IsVisible = false;
+                }
+                string actor = null;
+                foreach (var property in rule?._propertyDataList ?? Array.Empty<object>())
+                {
+                    if (property is TimelineKeyCharaPropOverridePropertyDataVisible { _isOverride: true } visibility)
+                        key.IsVisible = visibility._isVisible;
+                    else if (property is TimelineKeyCharaPropOverridePropertyDataCharaAttach { _isOverride: true } attach)
+                        key.AttachLocator = attach._attachLocatorName;
+                    else if (property is TimelineKeyCharaPropOverridePropertyDataPropMotion { _isOverride: true })
+                        actor = rule._condition is TimelineKeyCharaPropOverrideCondition_UniqueChara ? $"chr{character:D4}_00" : $"type{type:D2}";
+                }
+                if (swapClip || actor != null)
+                    RequestSetVariant(scene, "prop", key._clip, actor,
+                        (resources, path) => key._clip = resources.Load<AnimationClip>(path), swapClip ? ramen : null);
+                return key;
+            }
+        }
+
         internal string SetCue(SoundKey key)
         {
             string cue = key._seData._id;
             var link = key._seCharaLinkSettings;
             var settings = key._seCharaTypeData;
             if (link?._enable != true || settings == null) return cue;
-            var (character, type) = setCast[link._charaTimelineIndex];
+            var (character, type, _) = cast[link._charaTimelineIndex];
             if (settings._enabledSpecificChara && settings._specificCharaIdList?.Contains(character) == true)
                 return $"{cue}_{character:D4}";
             if (settings._enabledCharaType) return $"{cue}_{type:D2}";
@@ -229,19 +327,50 @@ namespace Gallop
             uses.Add((resources, name) => motion._bodyClip = resources.Load<AnimationClip>(name));
         }
 
+        private static string SetFolder(int scene) => scene switch
+        {
+            9 => "008_legend", 10 => "011_pioneer", 11 => "012_onsen", 1013 => "013_bc", 1014 => "014_ramen",
+            _ => null
+        };
+
+        private void RequestSetVariant(int scene, string part, UnityEngine.Object clip, string actor,
+            Action<StoryTimelineResources, string> bind, SingleModeScenarioRamenSettingParam ramen = null)
+        {
+            if (!clip || SetFolder(scene) is not string folder) return;
+            string name = clip.name.ToLowerInvariant();
+            var match = System.Text.RegularExpressions.Regex.Match(name, "^anm_set_(chr[0-9]+_[0-9]+|type[0-9]+)_");
+            if (!match.Success) return;
+            actor ??= match.Groups[1].Value;
+            string motion = name.Replace(match.Value, $"anm_set_{actor}_");
+            if (ramen) motion = ramen.ReplaceProp(motion);
+            if (motion == name) return;
+            string variant = actor.StartsWith("chr", StringComparison.Ordinal) ? "chara/" + actor : actor;
+            RequestVariant($"3d/motion/set/{folder}/{part}/{variant}/{motion}", bind);
+        }
+
+        private void RequestVariant(string path, Action<StoryTimelineResources, string> bind)
+        {
+            if (!UmaViewerMain.Instance.AbList.ContainsKey(path)) return;
+            if (!requests.TryGetValue(path, out var uses)) requests[path] = uses = new List<Action<StoryTimelineResources, string>>();
+            uses.Add(bind);
+        }
+
         private void RequestSetMotion(int slot, CharacterMotion source, int scene, int cut)
         {
-            var (character, type) = setCast[slot];
-            string folder = scene switch
-            {
-                9 => "008_legend", 10 => "011_pioneer", 11 => "012_onsen", 1013 => "013_bc", 1014 => "014_ramen",
-                _ => throw new InvalidOperationException($"Unknown set motion scene {scene}")
-            };
+            var (character, type, modelId) = cast[slot];
             var motion = source.CopyForTraining();
             Actors[(slot, motion._frame)] = motion;
-            void Part(int flag, string part, UnityEngine.Object clip, Action<StoryTimelineResources, string> bind)
+            void Part(int flag, bool byCharacter, string part, UnityEngine.Object clip, Action<StoryTimelineResources, string> bind)
             {
-                if (!clip || (source._typeMotionFlags & flag) == 0) return;
+                if (!clip) return;
+                // Partner clips can request a model-specific motion independently of the type flags.
+                if (byCharacter)
+                {
+                    RequestSetVariant(scene, part, clip, $"chr{modelId:D4}_00", bind);
+                    return;
+                }
+                if (!source._isUseTypeMotion || (source._typeMotionFlags & flag) == 0) return;
+                string folder = SetFolder(scene) ?? throw new InvalidOperationException($"Unknown set motion scene {scene}");
                 string name = clip.name.ToLowerInvariant();
                 string root = $"3d/motion/set/{folder}/{part}/";
                 string token = name.Substring("anm_set_".Length, "type00".Length);
@@ -261,13 +390,18 @@ namespace Gallop
                 if (!requests.TryGetValue(path, out var uses)) requests[path] = uses = new List<Action<StoryTimelineResources, string>>();
                 uses.Add(bind);
             }
-            Part(1, "body", source._bodyClips?.FirstOrDefault() ?? source._bodyClip,
+            Part(1, source._isUseSwapBodyMotionByCharaId, "body", source._bodyClips?.FirstOrDefault() ?? source._bodyClip,
                 (resources, path) => motion._bodyClip = resources.Load<AnimationClip>(path));
-            Part(2, "facial", source._facialClip, (resources, path) => motion._facialClip = resources.Load<DrivenKeyAnimation>(path));
-            Part(4, "position", source._positionClip, (resources, path) => motion._positionClip = resources.Load<AnimationClip>(path));
-            Part(16, "facial", source._earClip, (resources, path) => motion._earClip = resources.Load<DrivenKeyAnimation>(path));
+            Part(2, source._isUseSwapFaceMotionByCharaId, "facial", source._facialClip,
+                (resources, path) => motion._facialClip = resources.Load<DrivenKeyAnimation>(path));
+            Part(4, source._isUseSwapPositionMotionByCharaId, "position", source._positionClip,
+                (resources, path) => motion._positionClip = resources.Load<AnimationClip>(path));
+            Part(16, source._isUseSwapEarMotionByCharaId, "facial", source._earClip,
+                (resources, path) => motion._earClip = resources.Load<DrivenKeyAnimation>(path));
         }
 
+        // JP GetCharacterAttachModelFilePath uses the actual model and generic
+        // costume type/subtype.
         private void RequestAttachment(int slot, int character, int dress)
         {
             if (dress == 0) return;

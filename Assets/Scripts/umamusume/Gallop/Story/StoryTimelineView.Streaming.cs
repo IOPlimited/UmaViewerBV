@@ -40,6 +40,7 @@ namespace Gallop
                 var setting = paths.FirstOrDefault(path => path.IndexOf("/ast_filter_setting_", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (setting != null) streamingSettings = resources.Load<LiveStreamingFilterSettingScriptableObject>(setting);
                 streamingFilter = UnityEngine.Object.Instantiate(resources.Load<GameObject>(prefabPath), root.transform, false);
+                UiFont.ApplyToChildren(streamingFilter.transform);
                 var canvas = streamingFilter.GetComponent<Canvas>();
                 if (canvas) { canvas.overrideSorting = true; canvas.sortingOrder = 20; }
                 var children = streamingFilter.GetComponentsInChildren<Transform>(true);

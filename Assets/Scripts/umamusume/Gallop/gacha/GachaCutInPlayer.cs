@@ -1146,7 +1146,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         if (cut.Sheet.CharaPropList is { Length: > 0 })
             props = new GachaCutInProps(cutRoot, camera.transform, FindBackgroundAnchor,
                 slot => cast.TryGetValue(slot, out var actor) ? actor.Actor.transform : null,
-                cut.Sheet.CharaPropList, valentine != null ? valentine.LoadProp : loader.LoadProp,
+                storyTrainingMotions?.Props ?? cut.Sheet.CharaPropList, valentine != null ? valentine.LoadProp : loader.LoadProp,
                 (cut.Unique || valentine != null) && supportOptions == null
                     ? slot => cast.TryGetValue(slot, out var actor) ? actor.Actor.Position : null
                     : null, ColorCorrectionExemptLayer);
@@ -1175,7 +1175,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             // The course sky mesh and cloud background cover the same shot.
             if (hasCourse && prefab.name == CourseSkyEffect)
                 continue;
-            var visual = new VisualTrack<EffectKey>(InstantiateVisual(prefab, cutRoot), Keys(track._keys));
+            var effectKeys = storyTrainingMotions?.EffectKeys(track._keys) ?? Keys(track._keys);
+            var visual = new VisualTrack<EffectKey>(InstantiateVisual(prefab, cutRoot), effectKeys);
             if (TrainingPreview != null)
                 KeepTrainingParticleSeeds(visual.Particles);
             foreach (var supporter in visual.TrailCustomData)
@@ -1700,6 +1701,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
 
         if (motion != binding.PreviousMotion)
         {
+            binding.ClearHeightBlend();
             if (motion._isResetCyspring && actor.OverrideController["clip_2"] != body)
             {
                 // SingleModeTrainingCutInHelper.OnTimelineCharacterMotionChange (0x539A40D)
@@ -1724,8 +1726,11 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         bool running = motion.RunTimeScale > 0f;
         var blend = running ? Keys(track.CharacterMotionBlendKeyArray?.FirstOrDefault()) : null;
         float bodyTime = running ? RunBodyTime(blend, motion, elapsed) : elapsed;
-        PlaySample(bodyAnimator, body, "motion_2", 0, bodyTime, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, running || motion._loop);
-        bodyAnimator.Update(0f);
+        if (storyTrainingMotions == null || !binding.SampleHeightBlend(motion, body, transformKey, bodyTime))
+        {
+            PlaySample(bodyAnimator, body, "motion_2", 0, bodyTime, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, running || motion._loop);
+            bodyAnimator.Update(0f);
+        }
         SampleActorPlacement(binding, transformKey, motion, elapsed);
         if (!sampleAuthoredScale)
             actor.Position.localScale = Vector3.one * binding.ModelScale;
@@ -3800,6 +3805,7 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             binding.RestoreDrawQueues();
             binding.Shadow?.Dispose();
             binding.Shading?.Dispose();
+            binding.ClearHeightBlend();
             binding.DisposeAdditiveFace();
             Object.Destroy(binding.PositionController);
         }
@@ -3991,6 +3997,8 @@ internal sealed partial class GachaCutInPlayer : IDisposable
         }
         private readonly (Transform Locator, Vector3 Position, Quaternion Rotation, Vector3 Scale)[] faceLocators;
         private FacialAdditiveMotionPlayer additiveFace;
+        private PlayableGraph heightGraph;
+        private AnimationMixerPlayable heightMixer;
 #if !UNITY_EDITOR
         private PlayableGraph faceGraph;
         private AnimationLayerMixerPlayable faceMixer;
@@ -4049,6 +4057,50 @@ internal sealed partial class GachaCutInPlayer : IDisposable
             PositionAnimator.runtimeAnimatorController = PositionController;
             PositionAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             PositionAnimator.speed = 0f;
+        }
+
+        public void ClearHeightBlend()
+        {
+            if (heightGraph.IsValid()) heightGraph.Destroy();
+        }
+
+        public bool SampleHeightBlend(CharacterMotion motion, AnimationClip body, CharacterKey key, float time)
+        {
+            AnimationClip other = motion.HeightClip;
+            float weight;
+            if (motion._isUseCompareHeightDiffMotionByCharaSelfScale && motion._bodyClips is { Length: >= 3 })
+            {
+                // Fan greetings have a neutral pose and separate short and tall endpoints.
+                float height = LiveTimelineCharaLocator.ResolveLoadedCharacterHeight(Actor.CharaData, Actor.IsMob);
+                bool tall = height > 158f;
+                other = motion._bodyClips[tall ? 2 : 1];
+                float limit = key?._isOverrideCharacterMaxMinHeight == true
+                    ? tall ? key._overrideMaxHeight : key._overrideMinHeight : 0f;
+                if (limit == 0f) limit = tall ? 184.07f : 130.666f;
+                float scaleWeight = Actor.BodyScale == 1f ? 1f : Mathf.InverseLerp(1f, Actor.BodyScale, ModelScale);
+                weight = Mathf.InverseLerp(158f, limit, height) * scaleWeight;
+            }
+            else if (other)
+                weight = CharacterRig.GetHeightRate(ModelScale);
+            else return false;
+            if (!body || !other) return false;
+            if (!heightGraph.IsValid())
+            {
+                heightGraph = PlayableGraph.Create("CutIn height blend");
+                heightGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                heightMixer = AnimationMixerPlayable.Create(heightGraph, 2);
+                heightGraph.Connect(AnimationClipPlayable.Create(heightGraph, body), 0, heightMixer, 0);
+                heightGraph.Connect(AnimationClipPlayable.Create(heightGraph, other), 0, heightMixer, 1);
+                var output = AnimationPlayableOutput.Create(heightGraph, "Body", Actor.UmaAnimator);
+                output.SetSourcePlayable(heightMixer);
+                heightGraph.Play();
+            }
+            heightMixer.SetInputWeight(0, 1f - weight);
+            heightMixer.SetInputWeight(1, weight);
+            heightMixer.GetInput(0).SetTime(SampleTime(body, time, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, motion._loop));
+            heightMixer.GetInput(1).SetTime(SampleTime(other, time, motion._bodyClipHeadTime, motion._bodyClipPlaySpeed, motion._loop));
+            heightGraph.Evaluate(0f);
+            return true;
         }
 
         public void RestoreFaceLocators()

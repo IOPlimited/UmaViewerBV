@@ -28,6 +28,8 @@ public class UmaSceneController:MonoBehaviour
 
     private void Start()
     {
+        if (LoadingProgressText && Config.Instance?.Language == Language.Cn)
+            UiFont.ApplyChinese(LoadingProgressText);
         UmaAssetManager.OnLoadProgressChange += LoadingProgressChange;
     }
 
@@ -40,6 +42,7 @@ public class UmaSceneController:MonoBehaviour
     {
         ClearLoadingScreen();
         CavansInstance = Instantiate(CavansPrefab, transform);
+        UiFont.ApplyToChildren(CavansInstance.transform);
         var animation = CavansInstance.GetComponent<Animation>();
         animation.Play("SceneTransition_s");
         yield return new WaitUntil(() => !animation.isPlaying);

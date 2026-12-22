@@ -37,10 +37,9 @@ namespace Gallop
             bibNames.Add((name, bold), DrawBibName(name, bold));
         }
 
-        // ModelLoader.CreateNameTexture uses the same Dynamic01 font as Story dialogue.
         private static Texture2D DrawBibName(string name, bool bold)
         {
-            var font = Resources.Load<Font>("Fonts/LiveTitle-Dynamic01");
+            var font = UiFont.Story;
             var textObject = new GameObject("Story bib", typeof(TextMesh));
             var material = new Material(ShaderManager.GetShader(ShaderManager.ShaderKinds.ZekkenFontDraw));
             var target = RenderTexture.GetTemporary(256, 32, 0, RenderTextureFormat.ARGB32);

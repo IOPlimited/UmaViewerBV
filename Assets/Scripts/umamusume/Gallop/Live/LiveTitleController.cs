@@ -23,6 +23,7 @@ namespace Gallop.Live
 
         public void Initialize(string title, string author, Color top, Color bottom)
         {
+            UiFont.ApplyToChildren(this);
             if (_titleText != null) _titleText.SetText(title);
             if (_authorText != null) _authorText.SetText(author);
             _titleGradation?.SetGradationColor(top, bottom);

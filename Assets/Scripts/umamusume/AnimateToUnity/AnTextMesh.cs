@@ -89,7 +89,26 @@ namespace AnimateToUnity
         }
         public void SetSortOrder(int order)
         {foreach(var renderer in renderers)renderer.sortingOrder=order+(renderer.gameObject==Main.gameObject?0:renderer.name=="shadow"?-2:-1);}
-        public void SetFont(Font font){foreach(var mesh in meshes)mesh.font=font;foreach(var material in materials)material.mainTexture=font.material.mainTexture;}
+        public void SetFont(Font font)
+        {
+            foreach (var mesh in meshes) mesh.font = font;
+            foreach (var material in materials) material.mainTexture = font.material.mainTexture;
+        }
+        public void SetLocalizedFont(Font font, bool matchLineSpacing)
+        {
+            var original = Main.font;
+            if (font == original) return;
+            SetFont(font);
+            // Flash positions top-anchored text by its original baseline.
+            if ((int)Main.anchor / 3 == 0)
+                Main.transform.localPosition += Vector3.up * Main.fontSize *
+                    ((float)font.ascent / font.fontSize - (float)original.ascent / original.fontSize);
+            if (matchLineSpacing)
+            {
+                float pitch = (float)original.lineHeight / original.fontSize * font.fontSize / font.lineHeight;
+                foreach (var mesh in meshes) mesh.lineSpacing *= pitch;
+            }
+        }
         public void Update(AnObjectState state,bool visible)
         {
             foreach(var renderer in renderers)renderer.enabled=visible;

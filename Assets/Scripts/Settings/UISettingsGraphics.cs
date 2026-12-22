@@ -201,7 +201,8 @@ public static class UISettingsGraphics
         go.transform.SetParent(parent, false);
         go.layer = parent.gameObject.layer;
         var text = go.GetComponent<Text>();
-        text.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.font = Config.Instance?.Language == Language.Cn ? UiFont.Chinese :
+            font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         text.fontSize = 14;
         text.color = Color.white;
         text.alignment = TextAnchor.MiddleLeft;

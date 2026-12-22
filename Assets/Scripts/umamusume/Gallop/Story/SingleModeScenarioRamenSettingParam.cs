@@ -11,6 +11,20 @@ namespace Gallop
         }
 
         public BackgroundTextureReplaceData[] _backgroundReplaceTextureDataArray;
+        public SingleModeScenarioRamenSettingParam _defaultParam;
+        public int[] _propDataArray;
+
+        internal string ReplaceProp(string name)
+        {
+            if (!_defaultParam || _defaultParam._propDataArray == null || _propDataArray == null) return name;
+            var match = System.Text.RegularExpressions.Regex.Match(name, @"prop([0-9]{4})_([0-9]{2})");
+            if (!match.Success) return name;
+            int id = int.Parse(match.Groups[1].Value) * 100 + int.Parse(match.Groups[2].Value);
+            int index = Array.IndexOf(_defaultParam._propDataArray, id);
+            if ((uint)index >= _propDataArray.Length || _propDataArray[index] <= 0) return name;
+            int replacement = _propDataArray[index];
+            return name.Replace(match.Value, $"prop{replacement / 100:D4}_{replacement % 100:D2}");
+        }
 
         public static string Path(int command, int choice)
         {

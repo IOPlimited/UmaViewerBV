@@ -10,6 +10,9 @@ public static class UiFont
     private static TMP_FontAsset chineseTmp;
     private static TMP_FontAsset notoTmp;
 
+    internal static Font Story => Config.Instance?.Language == Language.Cn
+        ? Chinese : Resources.Load<Font>("Fonts/LiveTitle-Dynamic01");
+
     internal static Font Chinese
     {
         get

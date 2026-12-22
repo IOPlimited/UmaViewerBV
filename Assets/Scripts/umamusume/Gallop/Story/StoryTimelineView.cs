@@ -46,7 +46,7 @@ namespace Gallop
             resources = resourceOwner;
             landscape = isLandscape;
             this.trainingCharacterId = trainingCharacterId;
-            nativeFont = Resources.Load<Font>("Fonts/LiveTitle-Dynamic01");
+            nativeFont = UiFont.Story;
             chineseFont = UiFont.Get();
             if (!chineseFont)
                 throw new InvalidOperationException("Embedded Chinese UI font is unavailable.");
@@ -316,7 +316,7 @@ namespace Gallop
 
         private Font DialogueFont(string value)
         {
-            if (session.Translation.HasTranslation || !nativeFont || string.IsNullOrEmpty(value))
+            if (nativeFont == chineseFont || session.Translation.HasTranslation || !nativeFont || string.IsNullOrEmpty(value))
                 return chineseFont;
             return value.All(character => char.IsWhiteSpace(character) || nativeFont.HasCharacter(character))
                 ? nativeFont : chineseFont;

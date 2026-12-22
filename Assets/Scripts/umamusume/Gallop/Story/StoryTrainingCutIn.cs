@@ -121,22 +121,20 @@ internal sealed class StoryTrainingCutIn : StoryCutIn
             yield return StoryTimelineResources.PreparePaths(new[] { swapPath }, download, progress);
             swaps = assets.Load<RaceSwapMotionData>(swapPath);
         }
-        motions = new StoryTrainingMotions(context, sheet, preview: true, models: models,
-            set: branch.IsSet ? branch : null, identifier: data.SetCuttSettings?._cutInCharaTypeIdentifier, swaps: swaps);
-        var paths = new HashSet<string>(motions.Paths);
-        if (branch.Kind == TrainingBranch.RamenFestival)
+        SingleModeScenarioRamenSettingParam setting = null;
+        if (branch.Kind == TrainingBranch.RamenFestival && branch.Command <= 3)
         {
+            string path = SingleModeScenarioRamenSettingParam.Path(branch.Command, ramenChoice);
+            yield return StoryTimelineResources.PreparePaths(new[] { path }, download, progress);
+            setting = assets.Load<SingleModeScenarioRamenSettingParam>(path);
             var targets = sheet._bgList.SelectMany(group => GachaCutInLoader.Keys(group._keys))
                 .Where(key => key.IsLoadExternalTexture).Select(key => key.ExternalTextureMateralName).Distinct().ToArray();
-            if (targets.Length > 0)
-            {
-                string path = SingleModeScenarioRamenSettingParam.Path(branch.Command, ramenChoice);
-                yield return StoryTimelineResources.PreparePaths(new[] { path }, download, progress);
-                var setting = assets.Load<SingleModeScenarioRamenSettingParam>(path);
-                ramenTextures = targets.ToDictionary(name => name, setting.TexturePath);
-                paths.UnionWith(ramenTextures.Values);
-            }
+            ramenTextures = targets.ToDictionary(name => name, setting.TexturePath);
         }
+        motions = new StoryTrainingMotions(context, sheet, preview: true, models: models,
+            set: branch.IsSet ? branch : null, identifier: data.SetCuttSettings?._cutInCharaTypeIdentifier, swaps: swaps, ramen: setting);
+        var paths = new HashSet<string>(motions.Paths);
+        if (ramenTextures != null) paths.UnionWith(ramenTextures.Values);
         paths.UnionWith(GachaCutInLoader.AudiencePaths(sheet, context.Season));
         if (background != null) paths.Add(background);
         footSmoke = branch.IsSet ? null : TrainingFootSmoke.PathFor(data._footSmokeType, context.Weather);

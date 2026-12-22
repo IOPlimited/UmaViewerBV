@@ -148,6 +148,7 @@ public partial class UmaViewerUI : MonoBehaviour
 
     private void Start()
     {
+        UiFont.ApplyToChildren(canvasScaler);
         OtherSettings.ApplySettings();
         SetupJukeboxSoundUI();
         SetupStoryMenu();

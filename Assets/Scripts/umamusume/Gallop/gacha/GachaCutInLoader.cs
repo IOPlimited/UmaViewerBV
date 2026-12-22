@@ -622,14 +622,13 @@ internal sealed class GachaCutInLoader : IDisposable
             var nameTexture = LoadNamedAsset<Texture2D>(paths.NameTexture);
             var nameEffect = rarity == 3 ? LoadNamedAsset<GameObject>(CharacterCompleteEffect) : null;
             var nameEffectMaterial = nameEffect ? LoadNamedAsset<Material>(UiAdditiveMaterial) : null;
-            var font = Config.Instance.Language == Language.Cn ? UiFont.Chinese : null;
             var localizedName = Config.Instance.Language == Language.Cn && namePrefab
                 ? HachimiGachaResources.LoadName(paths.NameTexture) : null;
             var localizedComment = Config.Instance.Language == Language.Cn && commentPrefab
                 ? HachimiGachaResources.LoadComment(card)
                 : null;
             flash = new GachaPreviewFlash(camera, commentPrefab, commentTexture, commentEffect,
-                namePrefab, nameTexture, nameEffect, nameEffectMaterial, cardTitle, LoadFlashPrefab, font,
+                namePrefab, nameTexture, nameEffect, nameEffectMaterial, cardTitle, LoadFlashPrefab,
                 localizedComment, localizedName);
         });
         return flash;

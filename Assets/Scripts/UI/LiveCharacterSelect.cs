@@ -13,6 +13,12 @@ public class LiveCharacterSelect : MonoBehaviour
     public Image CostumeImage;
     public Text IndexText;
 
+    private void Awake()
+    {
+        if (IndexText && Config.Instance?.Language == Language.Cn)
+            IndexText.font = UiFont.Chinese;
+    }
+
     public void SelectChara(UmaViewerUI ui) 
     {
         if (!ui) return;
